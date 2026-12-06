@@ -26,14 +26,14 @@ fun Throwable.toDetailMessage(): String {
 }
 
 /**
- * stackTraceToString は cause のトレースも連結して返すが、自身のフレームが cause より先に並ぶため、
+ * stackTraceToString は cause や suppressed のトレースも連結して返すが、自身のフレームがそれらより先に並ぶため、
  * 先頭から取れば自身の発生箇所になる。
  */
 private fun Throwable.topStackFrames(): List<String> {
     return stackTraceToString()
         .lineSequence()
         .map { it.trim() }
-        .takeWhile { !it.startsWith("Caused by:") }
+        .takeWhile { !it.startsWith("Caused by:") && !it.startsWith("Suppressed:") }
         .filter { it.startsWith("at ") }
         .take(MAX_STACK_FRAME_COUNT)
         .map { "  $it" }
