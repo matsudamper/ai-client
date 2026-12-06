@@ -28,9 +28,11 @@ fun Throwable.toDetailMessage(): String {
 /**
  * stackTraceToString は cause や suppressed のトレースも連結して返すが、自身のフレームがそれらより先に並ぶため、
  * 先頭から取れば自身の発生箇所になる。
+ * 先頭の toString() 部分はメッセージ由来で任意の文字列を含みうるので、境界判定の前に取り除く。
  */
 private fun Throwable.topStackFrames(): List<String> {
     return stackTraceToString()
+        .removePrefix(toString())
         .lineSequence()
         .map { it.trim() }
         .takeWhile { !it.startsWith("Caused by:") && !it.startsWith("Suppressed:") }
