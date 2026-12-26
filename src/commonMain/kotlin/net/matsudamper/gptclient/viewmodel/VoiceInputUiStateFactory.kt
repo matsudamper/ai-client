@@ -25,7 +25,7 @@ internal class VoiceInputUiStateFactory(
         val idle = state.phase == Phase.Idle
         val current = state.current
         val displayedTextBlank = when (state.phase) {
-            Phase.Idle, Phase.Starting -> state.editableTextBlank
+            Phase.Idle, Phase.Starting, Phase.Deleting -> state.editableTextBlank
             Phase.Recording, Phase.Recognizing, Phase.Correcting -> state.confirmedText.isBlank()
         }
         return VoiceInputUiState(
@@ -43,16 +43,17 @@ internal class VoiceInputUiStateFactory(
             recordButton = when (state.phase) {
                 Phase.Idle -> VoiceInputUiState.RecordButton.Start(enabled = true)
                 Phase.Recording -> VoiceInputUiState.RecordButton.Stop(enabled = !state.stopRequested)
-                Phase.Starting, Phase.Recognizing, Phase.Correcting -> VoiceInputUiState.RecordButton.Start(enabled = false)
+                Phase.Starting, Phase.Recognizing, Phase.Correcting, Phase.Deleting -> VoiceInputUiState.RecordButton.Start(enabled = false)
             },
-            audioPlayer = createAudioPlayer(state),
-            recognizeAgainButtonVisible = idle &&
-                current != null &&
-                current.audioDurationMillis > 0 &&
-                (!current.recognitionCompleted || state.editableTextBlank),
+            newButtonEnabled = idle && current != null,
             copyButtonEnabled = !displayedTextBlank,
-            undoButtonEnabled = idle && current?.textBeforeCorrection != null,
-            correctButtonEnabled = idle && current != null && current.audioDurationMillis > 0 && !state.editableTextBlank,
+            revertButton = when {
+                !idle -> null
+                current?.textBeforeCorrection != null -> VoiceInputUiState.RevertButton.UndoCorrection
+                state.lastInput != null -> VoiceInputUiState.RevertButton.DeleteLastInput
+                else -> null
+            },
+            correctButtonEnabled = idle && current != null && current.audioPcmByteCount > 0 && !state.editableTextBlank,
             correctionModelSelector = ModelSelectorStateFactory.create(
                 selectedModel = state.correctionModel,
                 activeLocalModelKeys = setOf(),
@@ -65,7 +66,7 @@ internal class VoiceInputUiStateFactory(
             ),
             history = state.records.map { record ->
                 VoiceInputUiState.HistoryItem(
-                    text = record.text.replace("\n", " ").ifBlank { "(認識結果なし)" },
+                    text = record.summary?.replace("\n", " ") ?: "(認識結果なし)",
                     createdAtText = createdAtFormatter.format(record.createdAt),
                     selected = record.id == current?.id,
                     openEnabled = idle,
@@ -82,7 +83,7 @@ internal class VoiceInputUiStateFactory(
 
     private fun createTranscript(state: ViewModelState): VoiceInputUiState.Transcript {
         return when (state.phase) {
-            Phase.Idle, Phase.Starting -> {
+            Phase.Idle, Phase.Starting, Phase.Deleting -> {
                 if (state.current == null) {
                     VoiceInputUiState.Transcript.Empty
                 } else {
@@ -102,23 +103,14 @@ internal class VoiceInputUiStateFactory(
             Phase.Idle -> null
             Phase.Starting -> VoiceInputUiState.Status(text = "録音を準備中...", progressVisible = true)
             Phase.Recording -> VoiceInputUiState.Status(
-                text = "録音中 ${formatTime(state.current?.audioDurationMillis ?: 0)}",
+                text = "録音中 ${formatTime(state.recordingDurationMillis)}",
                 progressVisible = false,
             )
 
             Phase.Recognizing -> VoiceInputUiState.Status(text = "音声を認識中...", progressVisible = true)
             Phase.Correcting -> VoiceInputUiState.Status(text = "文章を修正中...", progressVisible = true)
+            Phase.Deleting -> VoiceInputUiState.Status(text = "削除中...", progressVisible = true)
         }
-    }
-
-    private fun createAudioPlayer(state: ViewModelState): VoiceInputUiState.AudioPlayer {
-        val durationMillis = state.current?.audioDurationMillis ?: 0
-        return VoiceInputUiState.AudioPlayer(
-            enabled = durationMillis > 0 && state.phase != Phase.Recording && state.phase != Phase.Starting,
-            playing = state.playing,
-            progress = if (durationMillis > 0) state.playbackPositionMillis.toFloat() / durationMillis else 0f,
-            timeText = "${formatTime(state.playbackPositionMillis)} / ${formatTime(durationMillis)}",
-        )
     }
 
     private fun VoiceRecognitionMethod.getLabel(): String = when (this) {

@@ -27,5 +27,5 @@ interface UiStateProvider {
     fun provideProjectUiState(navigator: Navigator.Project): ProjectUiState
 
     @Composable
-    fun provideVoiceInputUiState(): VoiceInputUiState
+    fun provideVoiceInputUiState(navigator: Navigator.VoiceInput): VoiceInputUiState
 }

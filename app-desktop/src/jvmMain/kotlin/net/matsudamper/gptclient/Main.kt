@@ -11,9 +11,7 @@ import net.matsudamper.gptclient.localmodel.localModelFeatureModule
 import net.matsudamper.gptclient.room.AppDatabase
 import net.matsudamper.gptclient.room.RoomPlatformBuilder
 import net.matsudamper.gptclient.viewmodel.AddRequestUseCase
-import net.matsudamper.gptclient.voice.JvmVoiceAudioPlayer
 import net.matsudamper.gptclient.voice.JvmVoiceAudioRecorder
-import net.matsudamper.gptclient.voice.VoiceAudioPlayer
 import net.matsudamper.gptclient.voice.VoiceAudioRecorder
 import net.matsudamper.gptclient.voice.VoiceAudioStorage
 import net.matsudamper.gptclient.worker.JvmWorkManagerScheduler
@@ -48,7 +46,6 @@ fun main(@Suppress("UNUSED_PARAMETER") args: Array<String>) {
                 single<MicrophonePermissionRequest> { JvmMicrophonePermissionRequest() }
                 single<VoiceAudioStorage> { VoiceAudioStorage(directory = JvmAppStorage.resolve("voice_input")) }
                 single<VoiceAudioRecorder> { JvmVoiceAudioRecorder() }
-                single<VoiceAudioPlayer> { JvmVoiceAudioPlayer() }
                 single<AddRequestUseCase.WorkManagerScheduler> {
                     JvmWorkManagerScheduler(
                         appDatabase = get(),

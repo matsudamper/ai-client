@@ -12,6 +12,4 @@ object VoiceAudioFormat {
     const val WAV_HEADER_BYTES = 44
 
     fun bytesToMillis(byteCount: Long): Long = byteCount * 1000 / BYTES_PER_SECOND
-
-    fun millisToBytes(millis: Long): Long = millis * SAMPLE_RATE / 1000 * BYTES_PER_FRAME
 }

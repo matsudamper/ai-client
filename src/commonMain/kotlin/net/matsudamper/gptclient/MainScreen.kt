@@ -91,8 +91,14 @@ data class MainScreenUiState(val history: History, val listener: Listener) {
         val text: String,
         val projectName: String?,
         val updatedAt: Instant,
+        val icon: Icon,
         val listener: HistoryItemListener,
-    )
+    ) {
+        enum class Icon {
+            Chat,
+            VoiceInput,
+        }
+    }
 
     @Immutable
     interface HistoryItemListener {
@@ -103,7 +109,6 @@ data class MainScreenUiState(val history: History, val listener: Listener) {
     interface Listener {
         fun onClickHome()
         fun onClickSettings()
-        fun onClickVoiceInput()
         fun clearHistory()
     }
 }
@@ -174,7 +179,6 @@ public fun MainScreen(
                         },
                     onClickSettings = { rootUiState.listener.onClickSettings() },
                     onClickHome = { rootUiState.listener.onClickHome() },
-                    onClickVoiceInput = { rootUiState.listener.onClickVoiceInput() },
                     historyClear = { rootUiState.listener.clearHistory() },
                     history = rootUiState.history,
                 )
@@ -284,7 +288,7 @@ private fun Navigation(
                     )
                 }
                 is Navigator.VoiceInput -> NavEntry(key) {
-                    val uiState = uiStateProvider.provideVoiceInputUiState()
+                    val uiState = uiStateProvider.provideVoiceInputUiState(navigator = key)
                     VoiceInputScreen(
                         modifier = Modifier.fillMaxSize(),
                         uiState = uiState,
@@ -313,7 +317,6 @@ private fun fadeContentTransform(): ContentTransform {
 private fun SidePanel(
     onClickSettings: () -> Unit,
     onClickHome: () -> Unit,
-    onClickVoiceInput: () -> Unit,
     historyClear: () -> Unit,
     history: MainScreenUiState.History,
     modifier: Modifier = Modifier,
@@ -352,20 +355,6 @@ private fun SidePanel(
                 .padding(24.dp),
             text = "Home",
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onClickVoiceInput() }
-                .padding(24.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = FeatherIcons.Mic,
-                contentDescription = null,
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(text = "音声入力")
-        }
         HorizontalDivider()
         Row(
             modifier = Modifier.padding(horizontal = 24.dp),
@@ -393,7 +382,10 @@ private fun SidePanel(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = FeatherIcons.MessageSquare,
+                                imageVector = when (item.icon) {
+                                    MainScreenUiState.HistoryItem.Icon.Chat -> FeatherIcons.MessageSquare
+                                    MainScreenUiState.HistoryItem.Icon.VoiceInput -> FeatherIcons.Mic
+                                },
                                 contentDescription = null,
                             )
                             Spacer(modifier = Modifier.width(8.dp))

@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
+import net.matsudamper.gptclient.entity.VoiceInput
 import net.matsudamper.gptclient.localmodel.EXTRA_OPEN_LOCAL_MODEL_SETTINGS
 import net.matsudamper.gptclient.navigation.Navigator
 import net.matsudamper.gptclient.room.entity.BuiltinProjectId
@@ -80,9 +81,12 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun getProjectNavigatorFromIntent(intent: Intent): Navigator.Project? {
+    private fun getProjectNavigatorFromIntent(intent: Intent): Navigator? {
         val title = intent.getStringExtra(EXTRA_SHORTCUT_PROJECT_TITLE) ?: return null
         val builtinProjectId = intent.getStringExtra(EXTRA_SHORTCUT_BUILTIN_PROJECT_ID)
+        if (builtinProjectId == BuiltinProjectId.VoiceInput.id) {
+            return Navigator.VoiceInput.create(voiceInputId = null)
+        }
         if (builtinProjectId != null) {
             return Navigator.Project(
                 title = title,

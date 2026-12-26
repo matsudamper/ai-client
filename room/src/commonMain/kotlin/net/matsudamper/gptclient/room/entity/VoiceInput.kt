@@ -13,7 +13,8 @@ data class VoiceInput(
     @ColumnInfo("id") @PrimaryKey(autoGenerate = true) val id: VoiceInputId = VoiceInputId(0),
     @ColumnInfo("audio_file_name") val audioFileName: String,
     @ColumnInfo("text") val text: String,
+    /** 最初に確定した内容。以降は変更しない */
+    @ColumnInfo("summary") val summary: String?,
     @ColumnInfo("text_before_correction") val textBeforeCorrection: String?,
-    @ColumnInfo("recognition_completed") val recognitionCompleted: Boolean,
     @ColumnInfo("created_at") val createdAt: Instant,
 )

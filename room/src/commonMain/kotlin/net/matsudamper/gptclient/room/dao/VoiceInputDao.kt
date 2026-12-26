@@ -11,6 +11,9 @@ interface VoiceInputDao {
     @Query("SELECT * FROM voice_input ORDER BY created_at DESC, id DESC")
     fun getAll(): Flow<List<VoiceInput>>
 
+    @Query("SELECT * FROM voice_input WHERE id = :id")
+    suspend fun get(id: Long): VoiceInput?
+
     @Insert
     suspend fun insert(voiceInput: VoiceInput): Long
 
@@ -18,8 +21,7 @@ interface VoiceInputDao {
         """
         UPDATE voice_input
         SET text = :text,
-            text_before_correction = :textBeforeCorrection,
-            recognition_completed = :recognitionCompleted
+            text_before_correction = :textBeforeCorrection
         WHERE id = :id
         """,
     )
@@ -27,8 +29,10 @@ interface VoiceInputDao {
         id: Long,
         text: String,
         textBeforeCorrection: String?,
-        recognitionCompleted: Boolean,
     )
+
+    @Query("UPDATE voice_input SET summary = :summary WHERE id = :id AND summary IS NULL")
+    suspend fun setSummaryIfAbsent(id: Long, summary: String)
 
     @Query("DELETE FROM voice_input WHERE id = :id")
     suspend fun delete(id: Long)

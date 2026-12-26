@@ -9,6 +9,7 @@ import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -30,26 +31,31 @@ import net.matsudamper.gptclient.datastore.ProjectModelPreference
 import net.matsudamper.gptclient.datastore.SettingDataStore
 import net.matsudamper.gptclient.datastore.VoiceRecognitionMethod
 import net.matsudamper.gptclient.entity.ChatGptModel
+import net.matsudamper.gptclient.entity.VoiceInput
+import net.matsudamper.gptclient.entity.projectUsageKey
+import net.matsudamper.gptclient.navigation.Navigator
 import net.matsudamper.gptclient.room.dao.VoiceInputDao
+import net.matsudamper.gptclient.room.entity.BuiltinProjectId
 import net.matsudamper.gptclient.room.entity.VoiceInput
 import net.matsudamper.gptclient.room.entity.VoiceInputId
 import net.matsudamper.gptclient.ui.VoiceInputUiState
+import net.matsudamper.gptclient.usecase.DeleteVoiceInputUseCase
 import net.matsudamper.gptclient.usecase.TranscriptJoiner
 import net.matsudamper.gptclient.util.EventSender
 import net.matsudamper.gptclient.util.Log
 import net.matsudamper.gptclient.util.toDetailMessage
+import net.matsudamper.gptclient.voice.ProcessingVoiceInputStore
 import net.matsudamper.gptclient.voice.VoiceAudioFormat
-import net.matsudamper.gptclient.voice.VoiceAudioPlayer
 import net.matsudamper.gptclient.voice.VoiceAudioRecorder
 import net.matsudamper.gptclient.voice.VoiceAudioStorage
 import net.matsudamper.gptclient.voice.WavFileWriter
 
 class VoiceInputViewModel(
     private val voiceInputDao: VoiceInputDao,
+    private val deleteVoiceInputUseCase: DeleteVoiceInputUseCase,
     private val settingDataStore: SettingDataStore,
     private val audioStorage: VoiceAudioStorage,
     private val audioRecorder: VoiceAudioRecorder,
-    private val audioPlayer: VoiceAudioPlayer,
 ) : ViewModel() {
     private val eventSender = EventSender<Event>()
     val eventHandler = eventSender.asHandler()
@@ -63,7 +69,7 @@ class VoiceInputViewModel(
     private val pendingSaves = Channel<TextSnapshot>(Channel.UNLIMITED)
     private val viewModelStateFlow = MutableStateFlow(ViewModelState())
     private var captureJob: Job? = null
-    private var playbackJob: Job? = null
+    private var lastOpenRequestId: Long? = null
 
     private val listener = object : VoiceInputUiState.Listener {
         override fun onClickRecord() {
@@ -73,12 +79,15 @@ class VoiceInputViewModel(
                 Phase.Starting,
                 Phase.Recognizing,
                 Phase.Correcting,
+                Phase.Deleting,
                 -> Unit
             }
         }
 
-        override fun onClickRecognizeAgain() {
-            recognizeAgain()
+        override fun onClickNew() {
+            if (viewModelStateFlow.value.phase != Phase.Idle) return
+            saveCurrentText()
+            closeCurrentRecord()
         }
 
         override fun onClickCorrect() {
@@ -86,7 +95,11 @@ class VoiceInputViewModel(
         }
 
         override fun onClickUndo() {
-            undoCorrection()
+            undo()
+        }
+
+        override fun onClickDeleteLastInput() {
+            deleteLastInput()
         }
 
         override fun onClickCopy() {
@@ -99,18 +112,6 @@ class VoiceInputViewModel(
                     }
                 }
             }
-        }
-
-        override fun onClickPlay() {
-            if (viewModelStateFlow.value.playing) {
-                pausePlayback()
-            } else {
-                startPlayback()
-            }
-        }
-
-        override fun onSeek(fraction: Float) {
-            seekPlayback(fraction)
         }
     }
 
@@ -138,11 +139,15 @@ class VoiceInputViewModel(
 
     init {
         viewModelScope.launch {
-            viewModelStateFlow.collectLatest { state -> _uiStateFlow.value = uiStateFactory.create(state) }
+            viewModelStateFlow.collectLatest { state ->
+                ProcessingVoiceInputStore.set(state.current?.id?.takeIf { state.phase != Phase.Idle })
+                _uiStateFlow.value = uiStateFactory.create(state)
+            }
         }
         viewModelScope.launch {
             voiceInputDao.getAll().collectLatest { records ->
                 viewModelStateFlow.update { it.copy(records = records) }
+                closeCurrentRecordIfDeleted(records)
             }
         }
         viewModelScope.launch {
@@ -151,13 +156,18 @@ class VoiceInputViewModel(
                     id = snapshot.id.value,
                     text = snapshot.text,
                     textBeforeCorrection = snapshot.textBeforeCorrection,
-                    recognitionCompleted = snapshot.recognitionCompleted,
                 )
             }
         }
         viewModelScope.launch {
             snapshotFlow { textFieldState.text.toString() }.collect { text ->
-                viewModelStateFlow.update { it.copy(editableTextBlank = text.isBlank()) }
+                viewModelStateFlow.update { state ->
+                    val editing = state.phase == Phase.Idle && state.current?.textBeforeCorrection == null
+                    state.copy(
+                        editableTextBlank = text.isBlank(),
+                        lastInput = if (editing) state.lastInput?.follow(text) else state.lastInput,
+                    )
+                }
                 saveCurrentText()
             }
         }
@@ -175,6 +185,41 @@ class VoiceInputViewModel(
                 )
             }
         }
+    }
+
+    fun open(navigator: Navigator.VoiceInput) {
+        if (navigator.requestId == lastOpenRequestId) return
+        lastOpenRequestId = navigator.requestId
+        viewModelScope.launch {
+            settingDataStore.recordProjectUsage(
+                key = projectUsageKey(BuiltinProjectId.VoiceInput),
+                usedAt = System.currentTimeMillis(),
+            )
+        }
+
+        val state = viewModelStateFlow.value
+        val voiceInputId = navigator.voiceInputId
+        if (state.phase != Phase.Idle) {
+            if (voiceInputId != null && voiceInputId != state.current?.id) {
+                viewModelScope.launch {
+                    eventSender.send { it.providePlatformRequest().showToast("処理中の音声入力が終わってから開いてください") }
+                }
+            }
+            return
+        }
+        if (voiceInputId == null) {
+            saveCurrentText()
+            closeCurrentRecord()
+            return
+        }
+        viewModelScope.launch {
+            val record = voiceInputDao.get(voiceInputId.value) ?: return@launch
+            openRecord(record)
+        }
+    }
+
+    override fun onCleared() {
+        ProcessingVoiceInputStore.set(null)
     }
 
     private fun selectMethod(method: VoiceRecognitionMethod) {
@@ -195,7 +240,6 @@ class VoiceInputViewModel(
 
     private fun startRecording() {
         saveCurrentText()
-        pausePlayback()
         viewModelStateFlow.update { it.copy(phase = Phase.Starting, errorMessage = null) }
         viewModelScope.launch {
             val apiKey = getRecognitionApiKeyOrNull()
@@ -215,61 +259,90 @@ class VoiceInputViewModel(
     }
 
     private suspend fun record(apiKey: String, method: VoiceRecognitionMethod) {
-        val audioFileName = audioStorage.createFileName()
-        val id = voiceInputDao.insert(
-            VoiceInput(
-                audioFileName = audioFileName,
-                text = "",
-                textBeforeCorrection = null,
-                recognitionCompleted = false,
-                createdAt = Instant.now(),
-            ),
-        ).let(::VoiceInputId)
+        val continued = viewModelStateFlow.value.current
+        val current = continued ?: createRecord()
+        val precedingText = if (continued != null) textFieldState.text.toString() else ""
+        val startPcmByte = current.audioPcmByteCount
         viewModelStateFlow.update {
             it.copy(
-                current = CurrentRecord(
-                    id = id,
-                    audioFileName = audioFileName,
-                    audioDurationMillis = 0,
-                    textBeforeCorrection = null,
-                    recognitionCompleted = false,
-                ),
-                confirmedText = "",
+                current = current,
+                confirmedText = precedingText,
                 interimText = "",
-                playbackPositionMillis = 0,
                 stopRequested = false,
+                recordingDurationMillis = 0,
                 phase = Phase.Recording,
             )
         }
 
         val liveAudio = Channel<ByteArray>(Channel.UNLIMITED)
         val liveJob = when (method) {
-            VoiceRecognitionMethod.REALTIME -> viewModelScope.launch { recognizeRealtime(apiKey = apiKey, audio = liveAudio) }
+            VoiceRecognitionMethod.REALTIME -> viewModelScope.async { recognizeRealtime(apiKey = apiKey, audio = liveAudio) }
             VoiceRecognitionMethod.BATCH -> {
                 liveAudio.close()
                 null
             }
         }
-        val capture = viewModelScope.launch { capture(audioFileName = audioFileName, liveAudio = liveAudio) }
+        val capture = viewModelScope.launch {
+            capture(audioFileName = current.audioFileName, startPcmByte = startPcmByte, liveAudio = liveAudio)
+        }
         captureJob = capture
         capture.join()
         liveAudio.close()
 
-        if (requireCurrent().audioDurationMillis == 0L) {
+        if (requireCurrent().audioPcmByteCount == startPcmByte) {
             liveJob?.cancelAndJoin()
-            discardCurrentRecord(id = id, audioFileName = audioFileName)
+            if (continued == null) {
+                discardCurrentRecord(id = current.id, audioFileName = current.audioFileName)
+            } else {
+                finishProcessing()
+            }
             return
         }
 
         viewModelStateFlow.update { it.copy(phase = Phase.Recognizing) }
-        when (method) {
-            VoiceRecognitionMethod.REALTIME -> liveJob?.join()
-            VoiceRecognitionMethod.BATCH -> recognizeBatch(apiKey = apiKey)
+        val recognizedRealtime = liveJob?.await() == true
+        if (!recognizedRealtime) {
+            recognizeSegment(
+                apiKey = apiKey,
+                audioFileName = current.audioFileName,
+                startPcmByte = startPcmByte,
+                precedingText = precedingText,
+            )
         }
-        finishRecognition()
+        viewModelStateFlow.update {
+            it.copy(
+                lastInput = LastVoiceInput(
+                    startPcmByte = startPcmByte,
+                    startTextIndex = precedingText.length,
+                    text = it.confirmedText,
+                ),
+            )
+        }
+        // 録音前の状態へ戻すと、追加した内容が失われる
+        updateCurrent { it.copy(textBeforeCorrection = null) }
+        finishProcessing()
     }
 
-    private suspend fun capture(audioFileName: String, liveAudio: Channel<ByteArray>) {
+    private suspend fun createRecord(): CurrentRecord {
+        val audioFileName = audioStorage.createFileName()
+        val id = voiceInputDao.insert(
+            VoiceInput(
+                audioFileName = audioFileName,
+                text = "",
+                summary = null,
+                textBeforeCorrection = null,
+                createdAt = Instant.now(),
+            ),
+        ).let(::VoiceInputId)
+        return CurrentRecord(
+            id = id,
+            audioFileName = audioFileName,
+            audioPcmByteCount = 0,
+            textBeforeCorrection = null,
+        )
+    }
+
+    private suspend fun capture(audioFileName: String, startPcmByte: Long, liveAudio: Channel<ByteArray>) {
         try {
             withContext(Dispatchers.IO) {
                 WavFileWriter(audioStorage.resolve(audioFileName)).use { writer ->
@@ -278,9 +351,12 @@ class VoiceInputViewModel(
                         .collect { pcm ->
                             writer.write(pcm)
                             liveAudio.trySend(pcm)
-                            val durationMillis = VoiceAudioFormat.bytesToMillis(writer.pcmByteCount)
+                            val pcmByteCount = writer.pcmByteCount
                             viewModelStateFlow.update { state ->
-                                state.copy(current = state.current?.copy(audioDurationMillis = durationMillis))
+                                state.copy(
+                                    current = state.current?.copy(audioPcmByteCount = pcmByteCount),
+                                    recordingDurationMillis = VoiceAudioFormat.bytesToMillis(pcmByteCount - startPcmByte),
+                                )
                             }
                         }
                 }
@@ -300,7 +376,8 @@ class VoiceInputViewModel(
         }
     }
 
-    private suspend fun recognizeRealtime(apiKey: String, audio: ReceiveChannel<ByteArray>) {
+    /** @return 最後まで認識できたか */
+    private suspend fun recognizeRealtime(apiKey: String, audio: ReceiveChannel<ByteArray>): Boolean {
         try {
             GeminiLiveTranscriber(
                 apiKey = apiKey,
@@ -319,10 +396,11 @@ class VoiceInputViewModel(
                             )
                         }
                         saveCurrentText()
+                        saveSummaryIfAbsent(event.text)
                     }
                 }
             }
-            updateCurrent { it.copy(recognitionCompleted = true) }
+            return true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -332,38 +410,36 @@ class VoiceInputViewModel(
                     interimText = "",
                 )
             }
-            showError(prefix = "リアルタイム認識が止まりました。録音は保存され、停止後に音声から認識し直せます", throwable = e)
+            showError(prefix = "リアルタイム認識が止まりました。録音は続いていて、停止後に一括で認識します", throwable = e)
+            return false
         } finally {
             audio.cancel()
         }
     }
 
-    private suspend fun recognizeBatch(apiKey: String) {
+    private suspend fun recognizeSegment(apiKey: String, audioFileName: String, startPcmByte: Long, precedingText: String) {
         try {
-            val text = GeminiBatchTranscriber(apiKey = apiKey)
-                .transcribe(audioStorage.resolve(requireCurrent().audioFileName))
-            viewModelStateFlow.update { it.copy(confirmedText = text) }
-            updateCurrent { it.copy(recognitionCompleted = true, textBeforeCorrection = null) }
+            val text = audioStorage.useSegment(fileName = audioFileName, startPcmByte = startPcmByte) { segmentFile ->
+                GeminiBatchTranscriber(apiKey = apiKey).transcribe(segmentFile)
+            }
+            viewModelStateFlow.update {
+                it.copy(
+                    confirmedText = TranscriptJoiner.join(preceding = precedingText, following = text),
+                    errorMessage = null,
+                )
+            }
+            saveSummaryIfAbsent(text)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            showError(prefix = "音声認識に失敗しました。録音は保存されています", throwable = e)
+            showError(prefix = "音声認識に失敗しました", throwable = e)
         }
     }
 
-    private fun recognizeAgain() {
-        if (viewModelStateFlow.value.phase != Phase.Idle) return
-        pausePlayback()
-        beginProcessing(Phase.Recognizing)
-        viewModelScope.launch {
-            val apiKey = getRecognitionApiKeyOrNull()
-            if (apiKey == null) {
-                finishWithError(GEMINI_API_KEY_MISSING_MESSAGE)
-                return@launch
-            }
-            recognizeBatch(apiKey = apiKey)
-            finishRecognition()
-        }
+    private suspend fun saveSummaryIfAbsent(text: String) {
+        val current = viewModelStateFlow.value.current ?: return
+        if (text.isBlank()) return
+        voiceInputDao.setSummaryIfAbsent(id = current.id.value, summary = text.trim())
     }
 
     private fun correct() {
@@ -392,11 +468,11 @@ class VoiceInputViewModel(
             } catch (e: Exception) {
                 showError(prefix = "文章の修正に失敗しました", throwable = e)
             }
-            finishRecognition()
+            finishProcessing()
         }
     }
 
-    private fun undoCorrection() {
+    private fun undo() {
         val state = viewModelStateFlow.value
         val textBeforeCorrection = state.current?.textBeforeCorrection ?: return
         if (state.phase != Phase.Idle) return
@@ -405,21 +481,39 @@ class VoiceInputViewModel(
         saveCurrentText()
     }
 
+    /** 最後の録音で追加した文章と音声だけを消す */
+    private fun deleteLastInput() {
+        val state = viewModelStateFlow.value
+        val current = state.current ?: return
+        val lastInput = state.lastInput?.follow(textFieldState.text.toString()) ?: return
+        if (state.phase != Phase.Idle || current.textBeforeCorrection != null) return
+        val remainingText = lastInput.getTextWithoutInput()
+        if (lastInput.startPcmByte == 0L && remainingText.isBlank()) {
+            state.records.firstOrNull { it.id == current.id }?.let { record -> deleteRecord(record) }
+            return
+        }
+        viewModelStateFlow.update { it.copy(phase = Phase.Deleting, lastInput = null, errorMessage = null) }
+        viewModelScope.launch {
+            audioStorage.truncate(fileName = current.audioFileName, pcmByteCount = lastInput.startPcmByte)
+            updateCurrent { it.copy(audioPcmByteCount = lastInput.startPcmByte) }
+            viewModelStateFlow.update { it.copy(confirmedText = remainingText) }
+            finishProcessing()
+        }
+    }
+
     private fun openRecord(record: VoiceInput) {
         val state = viewModelStateFlow.value
         if (state.phase != Phase.Idle || state.current?.id == record.id) return
         saveCurrentText()
-        pausePlayback()
         viewModelStateFlow.update {
             it.copy(
                 current = CurrentRecord(
                     id = record.id,
                     audioFileName = record.audioFileName,
-                    audioDurationMillis = audioStorage.getDurationMillis(record.audioFileName),
+                    audioPcmByteCount = audioStorage.getPcmByteCount(record.audioFileName),
                     textBeforeCorrection = record.textBeforeCorrection,
-                    recognitionCompleted = record.recognitionCompleted,
                 ),
-                playbackPositionMillis = 0,
+                lastInput = null,
                 errorMessage = null,
             )
         }
@@ -430,25 +524,28 @@ class VoiceInputViewModel(
         val state = viewModelStateFlow.value
         val isCurrent = state.current?.id == record.id
         if (isCurrent && state.phase != Phase.Idle) return
-        if (isCurrent) {
-            pausePlayback()
+        if (isCurrent) closeCurrentRecord()
+        viewModelScope.launch { deleteVoiceInputUseCase.delete(record) }
+    }
+
+    private fun closeCurrentRecordIfDeleted(records: List<VoiceInput>) {
+        val state = viewModelStateFlow.value
+        val current = state.current ?: return
+        if (state.phase == Phase.Idle && records.none { it.id == current.id }) {
             closeCurrentRecord()
-        }
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { audioStorage.delete(record.audioFileName) }
-            voiceInputDao.delete(record.id.value)
         }
     }
 
     private suspend fun discardCurrentRecord(id: VoiceInputId, audioFileName: String) {
+        val errorMessage = viewModelStateFlow.value.errorMessage
         closeCurrentRecord()
         withContext(Dispatchers.IO) { audioStorage.delete(audioFileName) }
         voiceInputDao.delete(id.value)
-        viewModelStateFlow.update { it.copy(phase = Phase.Idle) }
+        viewModelStateFlow.update { it.copy(phase = Phase.Idle, errorMessage = errorMessage) }
     }
 
     private fun closeCurrentRecord() {
-        viewModelStateFlow.update { it.copy(current = null, playbackPositionMillis = 0) }
+        viewModelStateFlow.update { it.copy(current = null, lastInput = null, errorMessage = null) }
         textFieldState.setTextAndPlaceCursorAtEnd("")
     }
 
@@ -463,7 +560,7 @@ class VoiceInputViewModel(
         }
     }
 
-    private fun finishRecognition() {
+    private fun finishProcessing() {
         textFieldState.setTextAndPlaceCursorAtEnd(viewModelStateFlow.value.confirmedText)
         viewModelStateFlow.update { it.copy(phase = Phase.Idle) }
         saveCurrentText()
@@ -479,48 +576,6 @@ class VoiceInputViewModel(
         viewModelStateFlow.update { it.copy(errorMessage = "$prefix\n$detail") }
     }
 
-    private fun startPlayback() {
-        val state = viewModelStateFlow.value
-        val current = state.current ?: return
-        if (current.audioDurationMillis == 0L || state.phase == Phase.Recording) return
-        playbackJob?.cancel()
-        viewModelStateFlow.update { it.copy(playing = true) }
-        playbackJob = viewModelScope.launch {
-            try {
-                audioPlayer.play(
-                    file = audioStorage.resolve(current.audioFileName),
-                    startPositionMillis = state.playbackPositionMillis,
-                ).collect { position ->
-                    viewModelStateFlow.update {
-                        it.copy(playbackPositionMillis = position.coerceAtMost(current.audioDurationMillis))
-                    }
-                }
-                viewModelStateFlow.update { it.copy(playing = false, playbackPositionMillis = 0) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                viewModelStateFlow.update { it.copy(playing = false) }
-                showError(prefix = "音声を再生できませんでした", throwable = e)
-            }
-        }
-    }
-
-    private fun pausePlayback() {
-        playbackJob?.cancel()
-        playbackJob = null
-        viewModelStateFlow.update { it.copy(playing = false) }
-    }
-
-    private fun seekPlayback(fraction: Float) {
-        val current = viewModelStateFlow.value.current ?: return
-        val wasPlaying = viewModelStateFlow.value.playing
-        pausePlayback()
-        viewModelStateFlow.update {
-            it.copy(playbackPositionMillis = (current.audioDurationMillis * fraction.coerceIn(0f, 1f)).toLong())
-        }
-        if (wasPlaying) startPlayback()
-    }
-
     private fun saveCurrentText() {
         val state = viewModelStateFlow.value
         val current = state.current ?: return
@@ -529,7 +584,6 @@ class VoiceInputViewModel(
                 id = current.id,
                 text = getDisplayedText(),
                 textBeforeCorrection = current.textBeforeCorrection,
-                recognitionCompleted = current.recognitionCompleted,
             ),
         )
     }
@@ -539,6 +593,7 @@ class VoiceInputViewModel(
         return when (state.phase) {
             Phase.Idle,
             Phase.Starting,
+            Phase.Deleting,
             -> textFieldState.text.toString()
 
             Phase.Recording,
@@ -563,15 +618,13 @@ class VoiceInputViewModel(
         val id: VoiceInputId,
         val text: String,
         val textBeforeCorrection: String?,
-        val recognitionCompleted: Boolean,
     )
 
     internal data class CurrentRecord(
         val id: VoiceInputId,
         val audioFileName: String,
-        val audioDurationMillis: Long,
+        val audioPcmByteCount: Long,
         val textBeforeCorrection: String?,
-        val recognitionCompleted: Boolean,
     )
 
     internal enum class Phase {
@@ -580,6 +633,7 @@ class VoiceInputViewModel(
         Recording,
         Recognizing,
         Correcting,
+        Deleting,
     }
 
     internal data class ViewModelState(
@@ -588,11 +642,11 @@ class VoiceInputViewModel(
         val current: CurrentRecord? = null,
         val confirmedText: String = "",
         val interimText: String = "",
+        val lastInput: LastVoiceInput? = null,
         val editableTextBlank: Boolean = true,
         val stopRequested: Boolean = false,
+        val recordingDurationMillis: Long = 0,
         val errorMessage: String? = null,
-        val playing: Boolean = false,
-        val playbackPositionMillis: Long = 0,
         val correctionModel: ChatGptModel.Remote.Gemini = ChatGptModel.Remote.Gemini.GeminiHelium,
         val billingKeySelectionKeys: Set<String> = setOf(),
         val records: List<VoiceInput> = listOf(),

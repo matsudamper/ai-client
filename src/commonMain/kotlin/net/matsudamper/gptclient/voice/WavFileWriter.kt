@@ -6,16 +6,18 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** 録音中にプロセスが終了しても再生できるよう、書き込みのたびにヘッダーのサイズを更新する */
+/**
+ * 既にある録音の末尾に追記する。
+ * 録音中にプロセスが終了しても音声を読み込めるよう、書き込みのたびにヘッダーのサイズを更新する。
+ */
 class WavFileWriter(file: File) : Closeable {
     private val output = RandomAccessFile(file, "rw")
 
-    var pcmByteCount: Long = 0
+    var pcmByteCount: Long = getFrameAlignedPcmByteCount(file)
         private set
 
     init {
-        output.setLength(0)
-        output.write(createHeader(pcmByteCount = 0))
+        output.write(createHeader(pcmByteCount = pcmByteCount))
     }
 
     fun write(pcm: ByteArray) {
@@ -26,8 +28,21 @@ class WavFileWriter(file: File) : Closeable {
         output.write(createHeader(pcmByteCount = pcmByteCount))
     }
 
+    /** 録音を先頭から [newPcmByteCount] バイトまでに切り詰める */
+    fun truncate(newPcmByteCount: Long) {
+        pcmByteCount = newPcmByteCount
+        output.setLength(VoiceAudioFormat.WAV_HEADER_BYTES + newPcmByteCount)
+        output.seek(0)
+        output.write(createHeader(pcmByteCount = newPcmByteCount))
+    }
+
     override fun close() {
         output.close()
+    }
+
+    private fun getFrameAlignedPcmByteCount(file: File): Long {
+        val existingByteCount = (file.length() - VoiceAudioFormat.WAV_HEADER_BYTES).coerceAtLeast(0)
+        return existingByteCount - existingByteCount % VoiceAudioFormat.BYTES_PER_FRAME
     }
 
     private fun createHeader(pcmByteCount: Long): ByteArray {

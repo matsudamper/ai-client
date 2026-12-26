@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
@@ -36,7 +37,10 @@ internal object GeminiHttp {
         val body = bodyAsText()
         if (status.isSuccess()) return body
         val apiMessage = try {
-            responseJson.decodeFromString(ErrorResponse.serializer(), body).error?.message
+            // エンドポイントによっては、エラーが配列に包まれて返る
+            val element = responseJson.parseToJsonElement(body)
+            val errorElement = if (element is JsonArray) element.firstOrNull() else element
+            errorElement?.let { responseJson.decodeFromJsonElement(ErrorResponse.serializer(), it).error?.message }
         } catch (_: SerializationException) {
             null
         }

@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,7 +37,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -44,6 +45,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +54,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,8 +66,7 @@ import compose.icons.feathericons.Clock
 import compose.icons.feathericons.Copy
 import compose.icons.feathericons.CornerUpLeft
 import compose.icons.feathericons.Mic
-import compose.icons.feathericons.Pause
-import compose.icons.feathericons.Play
+import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Square
 import compose.icons.feathericons.Trash2
 import net.matsudamper.gptclient.ui.component.ModelSelectorBar
@@ -75,10 +78,10 @@ data class VoiceInputUiState(
     val status: Status?,
     val errorMessage: String?,
     val recordButton: RecordButton,
-    val audioPlayer: AudioPlayer,
-    val recognizeAgainButtonVisible: Boolean,
+    val newButtonEnabled: Boolean,
     val copyButtonEnabled: Boolean,
-    val undoButtonEnabled: Boolean,
+    /** null の間はボタンを表示しない */
+    val revertButton: RevertButton?,
     val correctButtonEnabled: Boolean,
     val correctionModelSelector: ModelSelectorUiState,
     val history: List<HistoryItem>,
@@ -99,19 +102,17 @@ data class VoiceInputUiState(
 
     data class Status(val text: String, val progressVisible: Boolean)
 
+    enum class RevertButton {
+        UndoCorrection,
+        DeleteLastInput,
+    }
+
     sealed interface RecordButton {
         val enabled: Boolean
 
         data class Start(override val enabled: Boolean) : RecordButton
         data class Stop(override val enabled: Boolean) : RecordButton
     }
-
-    data class AudioPlayer(
-        val enabled: Boolean,
-        val playing: Boolean,
-        val progress: Float,
-        val timeText: String,
-    )
 
     data class HistoryItem(
         val text: String,
@@ -131,12 +132,11 @@ data class VoiceInputUiState(
     @Immutable
     interface Listener {
         fun onClickRecord()
-        fun onClickRecognizeAgain()
+        fun onClickNew()
         fun onClickCorrect()
         fun onClickUndo()
+        fun onClickDeleteLastInput()
         fun onClickCopy()
-        fun onClickPlay()
-        fun onSeek(fraction: Float)
     }
 }
 
@@ -144,6 +144,27 @@ data class VoiceInputUiState(
 @Composable
 fun VoiceInputScreen(
     uiState: VoiceInputUiState,
+    onClickMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val imeInsets = WindowInsets.ime
+    val keyboardVisible by remember(density, imeInsets) {
+        derivedStateOf { imeInsets.getBottom(density) > 0 }
+    }
+    VoiceInputScreen(
+        uiState = uiState,
+        keyboardVisible = keyboardVisible,
+        onClickMenu = onClickMenu,
+        modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VoiceInputScreen(
+    uiState: VoiceInputUiState,
+    keyboardVisible: Boolean,
     onClickMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -168,6 +189,17 @@ fun VoiceInputScreen(
                     }
                 },
                 actions = {
+                    TextButton(
+                        onClick = { uiState.listener.onClickNew() },
+                        enabled = uiState.newButtonEnabled,
+                    ) {
+                        Icon(
+                            modifier = Modifier.padding(end = 4.dp).size(18.dp),
+                            imageVector = FeatherIcons.Plus,
+                            contentDescription = null,
+                        )
+                        Text("新規")
+                    }
                     IconButton(onClick = { visibleHistory = true }) {
                         Icon(imageVector = FeatherIcons.Clock, contentDescription = "録音履歴")
                     }
@@ -208,31 +240,27 @@ fun VoiceInputScreen(
                 modifier = Modifier.fillMaxWidth(),
                 uiState = uiState,
             )
-            AudioPlayerBar(
-                modifier = Modifier.fillMaxWidth(),
-                audioPlayer = uiState.audioPlayer,
-                onClickPlay = { uiState.listener.onClickPlay() },
-                onSeek = { uiState.listener.onSeek(it) },
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ModelSelectorBar(
-                    modifier = Modifier.weight(1f),
-                    uiState = uiState.correctionModelSelector,
-                )
-                Button(
-                    onClick = { uiState.listener.onClickCorrect() },
-                    enabled = uiState.correctButtonEnabled,
-                ) {
-                    Text("修正")
+            if (!keyboardVisible) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ModelSelectorBar(
+                        modifier = Modifier.weight(1f),
+                        uiState = uiState.correctionModelSelector,
+                    )
+                    Button(
+                        onClick = { uiState.listener.onClickCorrect() },
+                        enabled = uiState.correctButtonEnabled,
+                    ) {
+                        Text("修正")
+                    }
                 }
+                RecordButton(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(vertical = 8.dp),
+                    recordButton = uiState.recordButton,
+                    onClick = { uiState.listener.onClickRecord() },
+                )
             }
-            RecordButton(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(vertical = 8.dp),
-                recordButton = uiState.recordButton,
-                onClick = { uiState.listener.onClickRecord() },
-            )
         }
     }
 }
@@ -336,22 +364,25 @@ private fun TextActions(
                 }
                 Text(text = status.text, style = MaterialTheme.typography.bodyMedium)
             }
-            if (uiState.recognizeAgainButtonVisible) {
-                TextButton(onClick = { uiState.listener.onClickRecognizeAgain() }) {
-                    Text("音声から認識し直す")
-                }
-            }
         }
-        TextButton(
-            onClick = { uiState.listener.onClickUndo() },
-            enabled = uiState.undoButtonEnabled,
-        ) {
-            Icon(
-                modifier = Modifier.padding(end = 4.dp).size(18.dp),
-                imageVector = FeatherIcons.CornerUpLeft,
-                contentDescription = null,
-            )
-            Text("修正を戻す")
+        when (uiState.revertButton) {
+            VoiceInputUiState.RevertButton.UndoCorrection -> {
+                RevertButton(
+                    imageVector = FeatherIcons.CornerUpLeft,
+                    text = "元に戻す",
+                    onClick = { uiState.listener.onClickUndo() },
+                )
+            }
+
+            VoiceInputUiState.RevertButton.DeleteLastInput -> {
+                RevertButton(
+                    imageVector = FeatherIcons.Trash2,
+                    text = "削除",
+                    onClick = { uiState.listener.onClickDeleteLastInput() },
+                )
+            }
+
+            null -> Unit
         }
         IconButton(
             onClick = { uiState.listener.onClickCopy() },
@@ -363,41 +394,18 @@ private fun TextActions(
 }
 
 @Composable
-private fun AudioPlayerBar(
-    audioPlayer: VoiceInputUiState.AudioPlayer,
-    onClickPlay: () -> Unit,
-    onSeek: (Float) -> Unit,
-    modifier: Modifier = Modifier,
+private fun RevertButton(
+    imageVector: ImageVector,
+    text: String,
+    onClick: () -> Unit,
 ) {
-    var draggingProgress by remember { mutableStateOf<Float?>(null) }
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        IconButton(
-            onClick = onClickPlay,
-            enabled = audioPlayer.enabled,
-        ) {
-            Icon(
-                imageVector = if (audioPlayer.playing) FeatherIcons.Pause else FeatherIcons.Play,
-                contentDescription = if (audioPlayer.playing) "一時停止" else "録音を再生",
-            )
-        }
-        Slider(
-            modifier = Modifier.weight(1f),
-            value = draggingProgress ?: audioPlayer.progress,
-            onValueChange = { draggingProgress = it },
-            onValueChangeFinished = {
-                draggingProgress?.let(onSeek)
-                draggingProgress = null
-            },
-            enabled = audioPlayer.enabled,
+    TextButton(onClick = onClick) {
+        Icon(
+            modifier = Modifier.padding(end = 4.dp).size(18.dp),
+            imageVector = imageVector,
+            contentDescription = null,
         )
-        Text(
-            text = audioPlayer.timeText,
-            style = MaterialTheme.typography.labelMedium,
-        )
+        Text(text)
     }
 }
 
@@ -507,7 +515,7 @@ internal fun VoiceInputScreenRecordingPreviewContent(isDark: Boolean) {
 }
 
 @Composable
-internal fun VoiceInputScreenEditingPreviewContent(isDark: Boolean) {
+internal fun VoiceInputScreenEditingPreviewContent(isDark: Boolean, keyboardVisible: Boolean) {
     VoiceInputPreviewTheme(isDark = isDark) {
         VoiceInputScreen(
             modifier = Modifier.fillMaxSize(),
@@ -519,6 +527,7 @@ internal fun VoiceInputScreenEditingPreviewContent(isDark: Boolean) {
                 recordButton = VoiceInputUiState.RecordButton.Start(enabled = true),
                 idle = true,
             ),
+            keyboardVisible = keyboardVisible,
             onClickMenu = {},
         )
     }
@@ -547,15 +556,9 @@ private fun createPreviewUiState(
         status = status,
         errorMessage = null,
         recordButton = recordButton,
-        audioPlayer = VoiceInputUiState.AudioPlayer(
-            enabled = idle,
-            playing = false,
-            progress = if (idle) 0.4f else 0f,
-            timeText = if (idle) "0:05 / 0:14" else "0:00 / 0:12",
-        ),
-        recognizeAgainButtonVisible = false,
+        newButtonEnabled = idle,
         copyButtonEnabled = true,
-        undoButtonEnabled = idle,
+        revertButton = if (idle) VoiceInputUiState.RevertButton.DeleteLastInput else null,
         correctButtonEnabled = idle,
         correctionModelSelector = ModelSelectorUiState(
             selectedModelName = "Gemini Helium",
@@ -574,12 +577,11 @@ private fun createPreviewUiState(
         history = listOf(),
         listener = object : VoiceInputUiState.Listener {
             override fun onClickRecord() = Unit
-            override fun onClickRecognizeAgain() = Unit
+            override fun onClickNew() = Unit
             override fun onClickCorrect() = Unit
             override fun onClickUndo() = Unit
+            override fun onClickDeleteLastInput() = Unit
             override fun onClickCopy() = Unit
-            override fun onClickPlay() = Unit
-            override fun onSeek(fraction: Float) = Unit
         },
     )
 }

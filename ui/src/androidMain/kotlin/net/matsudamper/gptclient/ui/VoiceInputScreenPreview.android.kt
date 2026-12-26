@@ -18,11 +18,17 @@ private fun VoiceInputRecordingDarkPreview() {
 @Preview(name = "Voice Input Editing Light")
 @Composable
 private fun VoiceInputEditingLightPreview() {
-    VoiceInputScreenEditingPreviewContent(isDark = false)
+    VoiceInputScreenEditingPreviewContent(isDark = false, keyboardVisible = false)
 }
 
 @Preview(name = "Voice Input Editing Dark")
 @Composable
 private fun VoiceInputEditingDarkPreview() {
-    VoiceInputScreenEditingPreviewContent(isDark = true)
+    VoiceInputScreenEditingPreviewContent(isDark = true, keyboardVisible = false)
+}
+
+@Preview(name = "Voice Input Keyboard Visible")
+@Composable
+private fun VoiceInputKeyboardVisiblePreview() {
+    VoiceInputScreenEditingPreviewContent(isDark = false, keyboardVisible = true)
 }

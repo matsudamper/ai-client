@@ -6,6 +6,7 @@ import net.matsudamper.gptclient.entity.ChatGptModel
 import net.matsudamper.gptclient.room.entity.BuiltinProjectId
 import net.matsudamper.gptclient.room.entity.ChatRoomId
 import net.matsudamper.gptclient.room.entity.ProjectId
+import net.matsudamper.gptclient.room.entity.VoiceInputId
 
 @Immutable
 sealed interface Navigator {
@@ -57,5 +58,17 @@ sealed interface Navigator {
     data object Settings : Navigator
 
     @Serializable
-    data object VoiceInput : Navigator
+    data class VoiceInput(
+        /** 画面の再生成や他の画面から戻ったときに、開く処理を繰り返さないための識別子 */
+        val requestId: Long,
+        /** null の場合は新しい音声入力を始める */
+        val voiceInputId: VoiceInputId?,
+    ) : Navigator {
+        companion object {
+            fun create(voiceInputId: VoiceInputId?): VoiceInput = VoiceInput(
+                requestId = System.nanoTime(),
+                voiceInputId = voiceInputId,
+            )
+        }
+    }
 }

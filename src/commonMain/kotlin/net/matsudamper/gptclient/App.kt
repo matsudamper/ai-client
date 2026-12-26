@@ -25,6 +25,7 @@ import net.matsudamper.gptclient.ui.ProjectUiState
 import net.matsudamper.gptclient.ui.SettingsScreenUiState
 import net.matsudamper.gptclient.ui.VoiceInputUiState
 import net.matsudamper.gptclient.usecase.DeleteChatRoomUseCase
+import net.matsudamper.gptclient.usecase.DeleteVoiceInputUseCase
 import net.matsudamper.gptclient.viewmodel.AddRequestUseCase
 import net.matsudamper.gptclient.viewmodel.AppNavigationViewModel
 import net.matsudamper.gptclient.viewmodel.ChatViewModel
@@ -155,6 +156,7 @@ fun App(
                                 deleteChatRoomUseCase = DeleteChatRoomUseCase(
                                     appDatabase = getKoin().get(),
                                 ),
+                                deleteVoiceInputUseCase = createDeleteVoiceInputUseCase(),
                             )
                         }
                         LaunchedEffect(viewModel, providePlatformRequest) {
@@ -198,17 +200,22 @@ fun App(
                     }
 
                     @Composable
-                    override fun provideVoiceInputUiState(): VoiceInputUiState {
+                    override fun provideVoiceInputUiState(
+                        navigator: Navigator.VoiceInput,
+                    ): VoiceInputUiState {
                         // 他の画面へ移動しても録音や認識を続けるため、画面ではなくアプリ全体の ViewModelStore に置く
                         val viewModel = viewModel(viewModelStoreOwner) {
                             val koin = getKoin()
                             VoiceInputViewModel(
                                 voiceInputDao = koin.get<AppDatabase>().voiceInputDao(),
+                                deleteVoiceInputUseCase = createDeleteVoiceInputUseCase(),
                                 settingDataStore = koin.get(),
                                 audioStorage = koin.get(),
                                 audioRecorder = koin.get(),
-                                audioPlayer = koin.get(),
                             )
+                        }
+                        LaunchedEffect(viewModel, navigator) {
+                            viewModel.open(navigator)
                         }
                         LaunchedEffect(viewModel, providePlatformRequest) {
                             viewModel.eventHandler.collect(
@@ -220,6 +227,14 @@ fun App(
                         }
 
                         return viewModel.uiStateFlow.collectAsState().value
+                    }
+
+                    private fun createDeleteVoiceInputUseCase(): DeleteVoiceInputUseCase {
+                        val koin = getKoin()
+                        return DeleteVoiceInputUseCase(
+                            voiceInputDao = koin.get<AppDatabase>().voiceInputDao(),
+                            audioStorage = koin.get(),
+                        )
                     }
 
                     private fun createInsertDataAndAddRequestUseCase(): AddRequestUseCase {
