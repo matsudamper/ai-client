@@ -39,18 +39,21 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.runningReduce
+import kotlinx.coroutines.isActive
 import net.matsudamper.gptclient.ui.chat.ChatMessageComposableInterface
 import net.matsudamper.gptclient.ui.chat.LoadingMessageComposableInterface
 import net.matsudamper.gptclient.ui.chat.TextMessageComposableInterface
@@ -164,7 +167,13 @@ public fun ChatList(
                 ) { _, item ->
                     Box(
                         modifier = Modifier
-                            .then(if (initialMessagesDisplayed) Modifier.animateItem() else Modifier)
+                            .then(
+                                if (initialMessagesDisplayed) {
+                                    Modifier.animateItem(placementSpec = null, fadeOutSpec = null)
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .padding(vertical = 4.dp),
                     ) {
                         when (item) {
@@ -215,6 +224,11 @@ public fun ChatList(
 
 private const val LOADING_ITEM_KEY = "loading"
 
+private data class LoadingItemPosition(
+    val size: Int?,
+    val isListAtEnd: Boolean,
+)
+
 private val ChatListUiState.Message.isLoading: Boolean
     get() = uiSet is LoadingMessageComposableInterface
 
@@ -228,6 +242,7 @@ private fun ScrollToNewMessageEffect(
     // エラー表示だけが会話より先に届くことがあるため、会話が読み込まれるまで待つ
     val messagesLoaded = uiState.items.any { it is ChatListUiState.Message.User }
     val messageCount = uiState.items.count { !it.isLoading }
+    var isRevealingMessage by remember { mutableStateOf(false) }
     LaunchedEffect(messagesLoaded, messageCount) {
         if (!messagesLoaded || messageCount == lastScrolledMessageCount) return@LaunchedEffect
 
@@ -241,25 +256,44 @@ private fun ScrollToNewMessageEffect(
             onScrolledMessageCountChange(messageCount)
         } else {
             onScrolledMessageCountChange(messageCount)
+            val animateScrollToRevealMessage: suspend (Int) -> Unit = { index ->
+                isRevealingMessage = true
+                try {
+                    listState.animateScrollToRevealItem(index)
+                } finally {
+                    // 次のメッセージによる中断ではこの coroutine がキャンセルされるため、追従中のまま引き継ぐ
+                    if (currentCoroutineContext().isActive) {
+                        isRevealingMessage = false
+                    }
+                }
+            }
             val newMessageIndex = uiState.items.indexOfLast { !it.isLoading }
             if (uiState.items[newMessageIndex] is ChatListUiState.Message.User) {
-                listState.animateScrollToRevealItem(lastItemIndex)
+                animateScrollToRevealMessage(lastItemIndex)
             } else {
                 val newMessageItemIndex = headerCount + newMessageIndex
                 val lastVisibleItemIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
-                val isReadingHistory = lastVisibleItemIndex != null && lastVisibleItemIndex < newMessageItemIndex - 1
+                val isReadingHistory = !isRevealingMessage &&
+                    lastVisibleItemIndex != null &&
+                    lastVisibleItemIndex < newMessageItemIndex - 1
                 if (!isReadingHistory) {
-                    listState.animateScrollToRevealItem(newMessageItemIndex)
+                    animateScrollToRevealMessage(newMessageItemIndex)
                 }
             }
         }
 
         // ローディングは表示後に経過時間などが加わって高さが増える
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull { it.key == LOADING_ITEM_KEY } }
-            .mapNotNull { it?.size }
-            .distinctUntilChanged()
-            .drop(1)
-            .collect { listState.animateScrollToRevealItem(lastItemIndex) }
+        snapshotFlow {
+            LoadingItemPosition(
+                size = listState.layoutInfo.visibleItemsInfo.lastOrNull { it.key == LOADING_ITEM_KEY }?.size,
+                isListAtEnd = !listState.canScrollForward,
+            )
+        }.runningReduce { previous, current ->
+            if (previous.isListAtEnd && previous.size != null && current.size != null && previous.size != current.size) {
+                listState.animateScrollToRevealItem(lastItemIndex)
+            }
+            current
+        }.collect()
     }
 }
 
@@ -268,14 +302,17 @@ private fun ScrollToNewMessageEffect(
  *
  * animateScrollToItem だけでは画面外の項目へほぼ一瞬で移動してしまうため、
  * 描画される前に一度スクロールして戻し、実際の移動量を測ってからアニメーションする。
+ * スクロールは同期的に再計測を起こし、コンポジションの適用中に行うとクラッシュするため、フレームの先頭で測る。
  */
 private suspend fun LazyListState.animateScrollToRevealItem(index: Int) {
-    val scrolledDistance = dispatchRawDelta(layoutInfo.viewportSize.height.toFloat())
-    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-    dispatchRawDelta(-scrolledDistance)
-
-    if (item != null) {
-        animateScrollBy(scrolledDistance + item.offset.coerceAtMost(0))
+    val distance = withFrameNanos {
+        val scrolledDistance = dispatchRawDelta(layoutInfo.viewportSize.height.toFloat())
+        val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        dispatchRawDelta(-scrolledDistance)
+        if (item != null) scrolledDistance + item.offset.coerceAtMost(0) else null
+    }
+    if (distance != null) {
+        animateScrollBy(distance)
     }
     animateScrollToItem(index)
 }
