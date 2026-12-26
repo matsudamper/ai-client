@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
@@ -33,6 +35,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
@@ -116,9 +123,15 @@ public fun ChatList(
             modifier = Modifier.fillMaxSize()
                 .padding(innerPadding),
         ) {
+            val listState = rememberLazyListState()
+            InitialScrollToEndEffect(
+                listState = listState,
+                uiState = uiState,
+            )
             LazyColumn(
                 modifier = Modifier.fillMaxWidth()
                     .weight(1f),
+                state = listState,
             ) {
                 if (uiState.modelInfo != null) {
                     item {
@@ -172,6 +185,26 @@ public fun ChatList(
                     imageAttachmentBlocked = uiState.imageAttachmentBlocked,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun InitialScrollToEndEffect(
+    listState: LazyListState,
+    uiState: ChatListUiState,
+) {
+    var scrolled by rememberSaveable { mutableStateOf(false) }
+    // エラー表示だけが会話より先に届くことがあるため、会話が読み込まれるまで待つ
+    val messagesLoaded = uiState.items.any { it is ChatListUiState.Message.User }
+    LaunchedEffect(messagesLoaded) {
+        if (messagesLoaded && !scrolled) {
+            val headerCount = if (uiState.modelInfo != null) 1 else 0
+            listState.scrollToItem(
+                index = headerCount + uiState.items.lastIndex,
+                scrollOffset = Int.MAX_VALUE,
+            )
+            scrolled = true
         }
     }
 }
