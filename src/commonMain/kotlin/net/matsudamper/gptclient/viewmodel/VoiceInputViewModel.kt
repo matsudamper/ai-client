@@ -203,7 +203,9 @@ class VoiceInputViewModel(
                 finishWithError(GEMINI_API_KEY_MISSING_MESSAGE)
                 return@launch
             }
-            val permissionGranted = eventSender.send { event -> event.provideMicrophonePermissionRequest().request() }
+            // 許可ダイアログの表示中に画面が再生成されても待ち続けられるよう、結果は画面側のコルーチンの外で待つ
+            val permissionRequest = eventSender.send { event -> event.provideMicrophonePermissionRequest() }
+            val permissionGranted = permissionRequest.request()
             if (!permissionGranted) {
                 finishWithError("マイクの使用が許可されていません。端末の設定から許可してください")
                 return@launch
