@@ -1,6 +1,7 @@
 package net.matsudamper.gptclient.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -40,13 +41,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.mapNotNull
 import net.matsudamper.gptclient.ui.chat.ChatMessageComposableInterface
+import net.matsudamper.gptclient.ui.chat.LoadingMessageComposableInterface
 import net.matsudamper.gptclient.ui.chat.TextMessageComposableInterface
 import net.matsudamper.gptclient.ui.component.ChatFooter
 import net.matsudamper.gptclient.ui.component.ChatFooterImage
@@ -124,10 +130,15 @@ public fun ChatList(
                 .padding(innerPadding),
         ) {
             val listState = rememberLazyListState()
-            InitialScrollToEndEffect(
+            var lastScrolledMessageCount by rememberSaveable { mutableStateOf<Int?>(null) }
+            ScrollToNewMessageEffect(
                 listState = listState,
                 uiState = uiState,
+                lastScrolledMessageCount = lastScrolledMessageCount,
+                onScrolledMessageCountChange = { lastScrolledMessageCount = it },
             )
+            val initialMessagesDisplayed = lastScrolledMessageCount != null
+            val loadingIndex = uiState.items.indexOfFirst { it.isLoading }.takeIf { it >= 0 }
             LazyColumn(
                 modifier = Modifier.fillMaxWidth()
                     .weight(1f),
@@ -141,8 +152,21 @@ public fun ChatList(
                         )
                     }
                 }
-                items(uiState.items) { item ->
-                    Box(modifier = Modifier.padding(vertical = 4.dp)) {
+                itemsIndexed(
+                    items = uiState.items,
+                    key = { index, _ ->
+                        when {
+                            loadingIndex == null || index < loadingIndex -> index
+                            index == loadingIndex -> LOADING_ITEM_KEY
+                            else -> index - 1
+                        }
+                    },
+                ) { _, item ->
+                    Box(
+                        modifier = Modifier
+                            .then(if (initialMessagesDisplayed) Modifier.animateItem() else Modifier)
+                            .padding(vertical = 4.dp),
+                    ) {
                         when (item) {
                             is ChatListUiState.Message.Agent -> {
                                 AgentItem(
@@ -189,24 +213,71 @@ public fun ChatList(
     }
 }
 
+private const val LOADING_ITEM_KEY = "loading"
+
+private val ChatListUiState.Message.isLoading: Boolean
+    get() = uiSet is LoadingMessageComposableInterface
+
 @Composable
-private fun InitialScrollToEndEffect(
+private fun ScrollToNewMessageEffect(
     listState: LazyListState,
     uiState: ChatListUiState,
+    lastScrolledMessageCount: Int?,
+    onScrolledMessageCountChange: (Int) -> Unit,
 ) {
-    var scrolled by rememberSaveable { mutableStateOf(false) }
     // エラー表示だけが会話より先に届くことがあるため、会話が読み込まれるまで待つ
     val messagesLoaded = uiState.items.any { it is ChatListUiState.Message.User }
-    LaunchedEffect(messagesLoaded) {
-        if (messagesLoaded && !scrolled) {
-            val headerCount = if (uiState.modelInfo != null) 1 else 0
+    val messageCount = uiState.items.count { !it.isLoading }
+    LaunchedEffect(messagesLoaded, messageCount) {
+        if (!messagesLoaded || messageCount == lastScrolledMessageCount) return@LaunchedEffect
+
+        val headerCount = if (uiState.modelInfo != null) 1 else 0
+        val lastItemIndex = headerCount + uiState.items.lastIndex
+        if (lastScrolledMessageCount == null) {
             listState.scrollToItem(
-                index = headerCount + uiState.items.lastIndex,
+                index = lastItemIndex,
                 scrollOffset = Int.MAX_VALUE,
             )
-            scrolled = true
+            onScrolledMessageCountChange(messageCount)
+        } else {
+            onScrolledMessageCountChange(messageCount)
+            val newMessageIndex = uiState.items.indexOfLast { !it.isLoading }
+            if (uiState.items[newMessageIndex] is ChatListUiState.Message.User) {
+                listState.animateScrollToRevealItem(lastItemIndex)
+            } else {
+                val newMessageItemIndex = headerCount + newMessageIndex
+                val lastVisibleItemIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+                val isReadingHistory = lastVisibleItemIndex != null && lastVisibleItemIndex < newMessageItemIndex - 1
+                if (!isReadingHistory) {
+                    listState.animateScrollToRevealItem(newMessageItemIndex)
+                }
+            }
         }
+
+        // ローディングは表示後に経過時間などが加わって高さが増える
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull { it.key == LOADING_ITEM_KEY } }
+            .mapNotNull { it?.size }
+            .distinctUntilChanged()
+            .drop(1)
+            .collect { listState.animateScrollToRevealItem(lastItemIndex) }
     }
+}
+
+/**
+ * 画面に収まる項目は全体が見える位置、収まらない項目は先頭から読める位置で止まる。
+ *
+ * animateScrollToItem だけでは画面外の項目へほぼ一瞬で移動してしまうため、
+ * 描画される前に一度スクロールして戻し、実際の移動量を測ってからアニメーションする。
+ */
+private suspend fun LazyListState.animateScrollToRevealItem(index: Int) {
+    val scrolledDistance = dispatchRawDelta(layoutInfo.viewportSize.height.toFloat())
+    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+    dispatchRawDelta(-scrolledDistance)
+
+    if (item != null) {
+        animateScrollBy(scrolledDistance + item.offset.coerceAtMost(0))
+    }
+    animateScrollToItem(index)
 }
 
 @Composable
