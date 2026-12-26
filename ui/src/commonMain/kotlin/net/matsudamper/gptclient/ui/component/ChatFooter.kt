@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -85,7 +86,7 @@ internal fun ChatFooter(
     imageAttachmentBlocked: Boolean,
     onClickAddImage: () -> Unit,
     onClickVoice: () -> Unit,
-    onClickSend: () -> Unit,
+    onClickSend: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val showImageState = remember { mutableStateOf<ChatFooterImage?>(null) }
@@ -215,9 +216,10 @@ private fun FooterTextSection(
     imageAttachmentBlocked: Boolean,
     onClickSelectImage: () -> Unit,
     onClickVoice: () -> Unit,
-    onClickSend: () -> Unit,
+    onClickSend: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val keyboardController = LocalSoftwareKeyboardController.current
     Row(
         modifier = modifier
             .height(IntrinsicSize.Min)
@@ -265,7 +267,11 @@ private fun FooterTextSection(
         }
 
         IconButton(
-            onClick = { onClickSend() },
+            onClick = {
+                if (onClickSend()) {
+                    keyboardController?.hide()
+                }
+            },
             enabled = enableSend,
         ) {
             Icon(
