@@ -504,6 +504,7 @@ class ProjectViewModel(
             localModelDefs = viewModelStateFlow.value.localModelDefs,
             geminiBillingKeyOverrideSelectionKeys = viewModelStateFlow.value.geminiBillingKeyOverrideSelectionKeys,
             requiresImage = requiresImage,
+            requiresAudio = false,
             onChangeGeminiBillingKey = { selectionKey, enabled ->
                 viewModelStateFlow.update { state ->
                     val keys = state.geminiBillingKeyOverrideSelectionKeys

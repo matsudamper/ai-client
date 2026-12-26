@@ -8,6 +8,8 @@ interface ChatGptModel {
     val displayName: String
     val apiModelName: String get() = modelKey
     val enableImage: Boolean
+    val enableAudio: Boolean
+        get() = false
     val supportedImageMimeTypes: List<String>
     val maxImageCount: Int
         get() = if (enableImage) DEFAULT_REMOTE_MAX_IMAGE_COUNT else 0
@@ -68,6 +70,8 @@ interface ChatGptModel {
             val thinkingLevel: String?
             val requireBillingKey: Boolean
             val supportsSamplingParams: Boolean
+                get() = true
+            override val enableAudio: Boolean
                 get() = true
 
             @Serializable

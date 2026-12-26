@@ -63,12 +63,14 @@ import java.time.Instant
 import kotlinx.coroutines.launch
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.MessageSquare
+import compose.icons.feathericons.Mic
 import net.matsudamper.gptclient.navigation.Navigator
 import net.matsudamper.gptclient.ui.ChatList
 import net.matsudamper.gptclient.ui.NewChat
 import net.matsudamper.gptclient.ui.ProjectScreen
 import net.matsudamper.gptclient.ui.SCRIM_ALPHA
 import net.matsudamper.gptclient.ui.SettingsScreen
+import net.matsudamper.gptclient.ui.VoiceInputScreen
 import net.matsudamper.gptclient.ui.util.formatRelativeTime
 
 object MainScreenTestTag {
@@ -101,6 +103,7 @@ data class MainScreenUiState(val history: History, val listener: Listener) {
     interface Listener {
         fun onClickHome()
         fun onClickSettings()
+        fun onClickVoiceInput()
         fun clearHistory()
     }
 }
@@ -171,6 +174,7 @@ public fun MainScreen(
                         },
                     onClickSettings = { rootUiState.listener.onClickSettings() },
                     onClickHome = { rootUiState.listener.onClickHome() },
+                    onClickVoiceInput = { rootUiState.listener.onClickVoiceInput() },
                     historyClear = { rootUiState.listener.clearHistory() },
                     history = rootUiState.history,
                 )
@@ -279,6 +283,14 @@ private fun Navigation(
                         onClickMenu = { onClickMenu() },
                     )
                 }
+                is Navigator.VoiceInput -> NavEntry(key) {
+                    val uiState = uiStateProvider.provideVoiceInputUiState()
+                    VoiceInputScreen(
+                        modifier = Modifier.fillMaxSize(),
+                        uiState = uiState,
+                        onClickMenu = { onClickMenu() },
+                    )
+                }
                 is Navigator.Project -> NavEntry(key) {
                     val uiState = uiStateProvider.provideProjectUiState(navigator = key)
                     ProjectScreen(
@@ -301,6 +313,7 @@ private fun fadeContentTransform(): ContentTransform {
 private fun SidePanel(
     onClickSettings: () -> Unit,
     onClickHome: () -> Unit,
+    onClickVoiceInput: () -> Unit,
     historyClear: () -> Unit,
     history: MainScreenUiState.History,
     modifier: Modifier = Modifier,
@@ -339,6 +352,20 @@ private fun SidePanel(
                 .padding(24.dp),
             text = "Home",
         )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onClickVoiceInput() }
+                .padding(24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = FeatherIcons.Mic,
+                contentDescription = null,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(text = "音声入力")
+        }
         HorizontalDivider()
         Row(
             modifier = Modifier.padding(horizontal = 24.dp),

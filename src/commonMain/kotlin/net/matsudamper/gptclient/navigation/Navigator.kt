@@ -55,4 +55,7 @@ sealed interface Navigator {
 
     @Serializable
     data object Settings : Navigator
+
+    @Serializable
+    data object VoiceInput : Navigator
 }

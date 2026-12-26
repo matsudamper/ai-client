@@ -30,6 +30,15 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "gpt-client"
             packageVersion = "1.0.0"
+
+            macOS {
+                infoPlist {
+                    extraKeysRawXml = """
+                        <key>NSMicrophoneUsageDescription</key>
+                        <string>音声入力で録音するためにマイクを使用します</string>
+                    """.trimIndent()
+                }
+            }
         }
     }
 }

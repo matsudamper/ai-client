@@ -1,0 +1,585 @@
+package net.matsudamper.gptclient.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import compose.icons.FeatherIcons
+import compose.icons.feathericons.Clock
+import compose.icons.feathericons.Copy
+import compose.icons.feathericons.CornerUpLeft
+import compose.icons.feathericons.Mic
+import compose.icons.feathericons.Pause
+import compose.icons.feathericons.Play
+import compose.icons.feathericons.Square
+import compose.icons.feathericons.Trash2
+import net.matsudamper.gptclient.ui.component.ModelSelectorBar
+import net.matsudamper.gptclient.ui.component.ModelSelectorUiState
+
+data class VoiceInputUiState(
+    val recognitionMethods: List<RecognitionMethod>,
+    val transcript: Transcript,
+    val status: Status?,
+    val errorMessage: String?,
+    val recordButton: RecordButton,
+    val audioPlayer: AudioPlayer,
+    val recognizeAgainButtonVisible: Boolean,
+    val copyButtonEnabled: Boolean,
+    val undoButtonEnabled: Boolean,
+    val correctButtonEnabled: Boolean,
+    val correctionModelSelector: ModelSelectorUiState,
+    val history: List<HistoryItem>,
+    val listener: Listener,
+) {
+    data class RecognitionMethod(
+        val label: String,
+        val selected: Boolean,
+        val enabled: Boolean,
+        val onClick: () -> Unit,
+    )
+
+    sealed interface Transcript {
+        data object Empty : Transcript
+        data class Editable(val textFieldState: TextFieldState) : Transcript
+        data class Recognizing(val confirmedText: String, val unconfirmedText: String) : Transcript
+    }
+
+    data class Status(val text: String, val progressVisible: Boolean)
+
+    sealed interface RecordButton {
+        val enabled: Boolean
+
+        data class Start(override val enabled: Boolean) : RecordButton
+        data class Stop(override val enabled: Boolean) : RecordButton
+    }
+
+    data class AudioPlayer(
+        val enabled: Boolean,
+        val playing: Boolean,
+        val progress: Float,
+        val timeText: String,
+    )
+
+    data class HistoryItem(
+        val text: String,
+        val createdAtText: String,
+        val selected: Boolean,
+        val openEnabled: Boolean,
+        val deleteButtonEnabled: Boolean,
+        val listener: Listener,
+    ) {
+        @Immutable
+        interface Listener {
+            fun onClick()
+            fun onClickDelete()
+        }
+    }
+
+    @Immutable
+    interface Listener {
+        fun onClickRecord()
+        fun onClickRecognizeAgain()
+        fun onClickCorrect()
+        fun onClickUndo()
+        fun onClickCopy()
+        fun onClickPlay()
+        fun onSeek(fraction: Float)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VoiceInputScreen(
+    uiState: VoiceInputUiState,
+    onClickMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var visibleHistory by remember { mutableStateOf(false) }
+    if (visibleHistory) {
+        ModalBottomSheet(onDismissRequest = { visibleHistory = false }) {
+            VoiceInputHistory(
+                items = uiState.history,
+                onOpened = { visibleHistory = false },
+            )
+        }
+    }
+
+    Scaffold(
+        modifier = modifier.imePadding(),
+        topBar = {
+            TopAppBar(
+                title = { Text("音声入力") },
+                navigationIcon = {
+                    IconButton(onClick = onClickMenu) {
+                        Icon(imageVector = Icons.Default.Menu, contentDescription = "Menu")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { visibleHistory = true }) {
+                        Icon(imageVector = FeatherIcons.Clock, contentDescription = "録音履歴")
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 12.dp),
+        ) {
+            RecognitionMethodSelector(
+                modifier = Modifier.fillMaxWidth(),
+                methods = uiState.recognitionMethods,
+            )
+            TranscriptArea(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(top = 8.dp),
+                transcript = uiState.transcript,
+            )
+            if (uiState.errorMessage != null) {
+                Text(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 96.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 8.dp),
+                    text = uiState.errorMessage,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            TextActions(
+                modifier = Modifier.fillMaxWidth(),
+                uiState = uiState,
+            )
+            AudioPlayerBar(
+                modifier = Modifier.fillMaxWidth(),
+                audioPlayer = uiState.audioPlayer,
+                onClickPlay = { uiState.listener.onClickPlay() },
+                onSeek = { uiState.listener.onSeek(it) },
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ModelSelectorBar(
+                    modifier = Modifier.weight(1f),
+                    uiState = uiState.correctionModelSelector,
+                )
+                Button(
+                    onClick = { uiState.listener.onClickCorrect() },
+                    enabled = uiState.correctButtonEnabled,
+                ) {
+                    Text("修正")
+                }
+            }
+            RecordButton(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(vertical = 8.dp),
+                recordButton = uiState.recordButton,
+                onClick = { uiState.listener.onClickRecord() },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RecognitionMethodSelector(
+    methods: List<VoiceInputUiState.RecognitionMethod>,
+    modifier: Modifier = Modifier,
+) {
+    SingleChoiceSegmentedButtonRow(modifier = modifier) {
+        methods.forEachIndexed { index, method ->
+            SegmentedButton(
+                selected = method.selected,
+                onClick = method.onClick,
+                enabled = method.enabled,
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = methods.size),
+            ) {
+                Text(method.label)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TranscriptArea(
+    transcript: VoiceInputUiState.Transcript,
+    modifier: Modifier = Modifier,
+) {
+    val contentModifier = Modifier.fillMaxSize().padding(12.dp)
+    val textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
+    Box(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+    ) {
+        when (transcript) {
+            VoiceInputUiState.Transcript.Empty -> {
+                Text(
+                    modifier = contentModifier,
+                    text = "マイクのボタンを押して話してください",
+                    style = textStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            is VoiceInputUiState.Transcript.Editable -> {
+                BasicTextField(
+                    modifier = contentModifier,
+                    state = transcript.textFieldState,
+                    textStyle = textStyle,
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                )
+            }
+
+            is VoiceInputUiState.Transcript.Recognizing -> {
+                val unconfirmedColor = MaterialTheme.colorScheme.outline
+                val scrollState = rememberScrollState()
+                LaunchedEffect(scrollState.maxValue) {
+                    scrollState.animateScrollTo(scrollState.maxValue)
+                }
+                SelectionContainer(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(12.dp),
+                ) {
+                    Text(
+                        text = buildAnnotatedString {
+                            append(transcript.confirmedText)
+                            withStyle(SpanStyle(color = unconfirmedColor)) {
+                                append(transcript.unconfirmedText)
+                            }
+                        },
+                        style = textStyle,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TextActions(
+    uiState: VoiceInputUiState,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.height(48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val status = uiState.status
+            if (status != null) {
+                if (status.progressVisible) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                }
+                Text(text = status.text, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (uiState.recognizeAgainButtonVisible) {
+                TextButton(onClick = { uiState.listener.onClickRecognizeAgain() }) {
+                    Text("音声から認識し直す")
+                }
+            }
+        }
+        TextButton(
+            onClick = { uiState.listener.onClickUndo() },
+            enabled = uiState.undoButtonEnabled,
+        ) {
+            Icon(
+                modifier = Modifier.padding(end = 4.dp).size(18.dp),
+                imageVector = FeatherIcons.CornerUpLeft,
+                contentDescription = null,
+            )
+            Text("修正を戻す")
+        }
+        IconButton(
+            onClick = { uiState.listener.onClickCopy() },
+            enabled = uiState.copyButtonEnabled,
+        ) {
+            Icon(imageVector = FeatherIcons.Copy, contentDescription = "コピー")
+        }
+    }
+}
+
+@Composable
+private fun AudioPlayerBar(
+    audioPlayer: VoiceInputUiState.AudioPlayer,
+    onClickPlay: () -> Unit,
+    onSeek: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var draggingProgress by remember { mutableStateOf<Float?>(null) }
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        IconButton(
+            onClick = onClickPlay,
+            enabled = audioPlayer.enabled,
+        ) {
+            Icon(
+                imageVector = if (audioPlayer.playing) FeatherIcons.Pause else FeatherIcons.Play,
+                contentDescription = if (audioPlayer.playing) "一時停止" else "録音を再生",
+            )
+        }
+        Slider(
+            modifier = Modifier.weight(1f),
+            value = draggingProgress ?: audioPlayer.progress,
+            onValueChange = { draggingProgress = it },
+            onValueChangeFinished = {
+                draggingProgress?.let(onSeek)
+                draggingProgress = null
+            },
+            enabled = audioPlayer.enabled,
+        )
+        Text(
+            text = audioPlayer.timeText,
+            style = MaterialTheme.typography.labelMedium,
+        )
+    }
+}
+
+@Composable
+private fun RecordButton(
+    recordButton: VoiceInputUiState.RecordButton,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val containerColor = when (recordButton) {
+        is VoiceInputUiState.RecordButton.Start -> MaterialTheme.colorScheme.primary
+        is VoiceInputUiState.RecordButton.Stop -> MaterialTheme.colorScheme.error
+    }
+    FilledIconButton(
+        modifier = modifier.size(64.dp),
+        onClick = onClick,
+        enabled = recordButton.enabled,
+        colors = IconButtonDefaults.filledIconButtonColors(containerColor = containerColor),
+    ) {
+        when (recordButton) {
+            is VoiceInputUiState.RecordButton.Start -> {
+                Icon(imageVector = FeatherIcons.Mic, contentDescription = "録音を開始")
+            }
+
+            is VoiceInputUiState.RecordButton.Stop -> {
+                Icon(imageVector = FeatherIcons.Square, contentDescription = "録音を停止")
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceInputHistory(
+    items: List<VoiceInputUiState.HistoryItem>,
+    onOpened: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(modifier = modifier.fillMaxWidth()) {
+        if (items.isEmpty()) {
+            item {
+                Text(
+                    modifier = Modifier.padding(24.dp),
+                    text = "録音はまだありません",
+                )
+            }
+        }
+        items(items) { item ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        if (item.selected) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                    )
+                    .clickable(enabled = item.openEnabled) {
+                        item.listener.onClick()
+                        onOpened()
+                    }
+                    .padding(start = 24.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+                ) {
+                    Text(
+                        text = item.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = item.createdAtText,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+                IconButton(
+                    onClick = { item.listener.onClickDelete() },
+                    enabled = item.deleteButtonEnabled,
+                ) {
+                    Icon(imageVector = FeatherIcons.Trash2, contentDescription = "録音を削除")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun VoiceInputScreenRecordingPreviewContent(isDark: Boolean) {
+    VoiceInputPreviewTheme(isDark = isDark) {
+        VoiceInputScreen(
+            modifier = Modifier.fillMaxSize(),
+            uiState = createPreviewUiState(
+                transcript = VoiceInputUiState.Transcript.Recognizing(
+                    confirmedText = "明日の打ち合わせは10時からに変更になりました。",
+                    unconfirmedText = "資料は今日中に共有して",
+                ),
+                status = VoiceInputUiState.Status(text = "録音中 0:12", progressVisible = false),
+                recordButton = VoiceInputUiState.RecordButton.Stop(enabled = true),
+                idle = false,
+            ),
+            onClickMenu = {},
+        )
+    }
+}
+
+@Composable
+internal fun VoiceInputScreenEditingPreviewContent(isDark: Boolean) {
+    VoiceInputPreviewTheme(isDark = isDark) {
+        VoiceInputScreen(
+            modifier = Modifier.fillMaxSize(),
+            uiState = createPreviewUiState(
+                transcript = VoiceInputUiState.Transcript.Editable(
+                    TextFieldState("明日の打ち合わせは10時からに変更になりました。資料は今日中に共有してください。"),
+                ),
+                status = null,
+                recordButton = VoiceInputUiState.RecordButton.Start(enabled = true),
+                idle = true,
+            ),
+            onClickMenu = {},
+        )
+    }
+}
+
+@Composable
+private fun VoiceInputPreviewTheme(isDark: Boolean, content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = if (isDark) darkColorScheme() else lightColorScheme(),
+        content = content,
+    )
+}
+
+private fun createPreviewUiState(
+    transcript: VoiceInputUiState.Transcript,
+    status: VoiceInputUiState.Status?,
+    recordButton: VoiceInputUiState.RecordButton,
+    idle: Boolean,
+): VoiceInputUiState {
+    return VoiceInputUiState(
+        recognitionMethods = listOf(
+            VoiceInputUiState.RecognitionMethod(label = "リアルタイム認識", selected = true, enabled = idle, onClick = {}),
+            VoiceInputUiState.RecognitionMethod(label = "一括認識", selected = false, enabled = idle, onClick = {}),
+        ),
+        transcript = transcript,
+        status = status,
+        errorMessage = null,
+        recordButton = recordButton,
+        audioPlayer = VoiceInputUiState.AudioPlayer(
+            enabled = idle,
+            playing = false,
+            progress = if (idle) 0.4f else 0f,
+            timeText = if (idle) "0:05 / 0:14" else "0:00 / 0:12",
+        ),
+        recognizeAgainButtonVisible = false,
+        copyButtonEnabled = true,
+        undoButtonEnabled = idle,
+        correctButtonEnabled = idle,
+        correctionModelSelector = ModelSelectorUiState(
+            selectedModelName = "Gemini Helium",
+            items = listOf(),
+            thinkingEnabled = false,
+            thinkingToggleEnabled = true,
+            overflowMenu = ModelSelectorUiState.OverflowMenu.Gemini(
+                billingKeyEnabled = false,
+                billingKeyToggleEnabled = true,
+                onChangeBillingKey = {},
+            ),
+            listener = object : ModelSelectorUiState.Listener {
+                override fun onChangeThinking(enabled: Boolean) = Unit
+            },
+        ),
+        history = listOf(),
+        listener = object : VoiceInputUiState.Listener {
+            override fun onClickRecord() = Unit
+            override fun onClickRecognizeAgain() = Unit
+            override fun onClickCorrect() = Unit
+            override fun onClickUndo() = Unit
+            override fun onClickCopy() = Unit
+            override fun onClickPlay() = Unit
+            override fun onSeek(fraction: Float) = Unit
+        },
+    )
+}

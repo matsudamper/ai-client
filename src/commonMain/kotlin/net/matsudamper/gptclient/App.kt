@@ -18,10 +18,12 @@ import net.matsudamper.gptclient.MediaRequest
 import net.matsudamper.gptclient.datastore.SettingDataStore
 import net.matsudamper.gptclient.datastore.ThemeMode
 import net.matsudamper.gptclient.navigation.Navigator
+import net.matsudamper.gptclient.room.AppDatabase
 import net.matsudamper.gptclient.ui.ChatListUiState
 import net.matsudamper.gptclient.ui.NewChatUiState
 import net.matsudamper.gptclient.ui.ProjectUiState
 import net.matsudamper.gptclient.ui.SettingsScreenUiState
+import net.matsudamper.gptclient.ui.VoiceInputUiState
 import net.matsudamper.gptclient.usecase.DeleteChatRoomUseCase
 import net.matsudamper.gptclient.viewmodel.AddRequestUseCase
 import net.matsudamper.gptclient.viewmodel.AppNavigationViewModel
@@ -30,6 +32,7 @@ import net.matsudamper.gptclient.viewmodel.MainScreenViewModel
 import net.matsudamper.gptclient.viewmodel.NewChatViewModel
 import net.matsudamper.gptclient.viewmodel.ProjectViewModel
 import net.matsudamper.gptclient.viewmodel.SettingViewModel
+import net.matsudamper.gptclient.viewmodel.VoiceInputViewModel
 import org.koin.java.KoinJavaComponent.getKoin
 
 @Composable
@@ -187,6 +190,31 @@ fun App(
                                 object : ProjectViewModel.Event {
                                     override fun providePlatformRequest(): PlatformRequest = providePlatformRequest()
                                     override fun provideMediaRequest(): MediaRequest = getKoin().get()
+                                },
+                            )
+                        }
+
+                        return viewModel.uiStateFlow.collectAsState().value
+                    }
+
+                    @Composable
+                    override fun provideVoiceInputUiState(): VoiceInputUiState {
+                        // 他の画面へ移動しても録音や認識を続けるため、画面ではなくアプリ全体の ViewModelStore に置く
+                        val viewModel = viewModel(viewModelStoreOwner) {
+                            val koin = getKoin()
+                            VoiceInputViewModel(
+                                voiceInputDao = koin.get<AppDatabase>().voiceInputDao(),
+                                settingDataStore = koin.get(),
+                                audioStorage = koin.get(),
+                                audioRecorder = koin.get(),
+                                audioPlayer = koin.get(),
+                            )
+                        }
+                        LaunchedEffect(viewModel, providePlatformRequest) {
+                            viewModel.eventHandler.collect(
+                                object : VoiceInputViewModel.Event {
+                                    override fun providePlatformRequest(): PlatformRequest = providePlatformRequest()
+                                    override fun provideMicrophonePermissionRequest(): MicrophonePermissionRequest = getKoin().get()
                                 },
                             )
                         }

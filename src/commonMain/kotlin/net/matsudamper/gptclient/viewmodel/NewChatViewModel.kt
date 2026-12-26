@@ -223,6 +223,7 @@ class NewChatViewModel(
             },
             { selectionKey, enabled -> GeminiBillingKeyOverrideStore.setEnabled(selectionKey, enabled) },
             requiresImage = false,
+            requiresAudio = false,
         )
     }
 

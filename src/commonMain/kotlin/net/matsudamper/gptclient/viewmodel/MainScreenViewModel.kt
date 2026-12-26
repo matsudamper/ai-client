@@ -44,6 +44,10 @@ class MainScreenViewModel(
                     appNavigator.navigateToStart()
                 }
 
+                override fun onClickVoiceInput() {
+                    appNavigator.navigateClearToStart(Navigator.VoiceInput)
+                }
+
                 override fun clearHistory() {
                     clearAllHistory()
                 }

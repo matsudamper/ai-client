@@ -20,6 +20,7 @@ import org.koin.dsl.module
 
 class MainActivity : ComponentActivity() {
     private val mediaRequest = AndroidMediaRequest(this)
+    private val microphonePermissionRequest = AndroidMicrophonePermissionRequest(this)
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
             listOf(
                 module {
                     factory<MediaRequest> { mediaRequest }
+                    factory<MicrophonePermissionRequest> { microphonePermissionRequest }
                 },
             ),
         )

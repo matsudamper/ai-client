@@ -70,4 +70,10 @@ class SettingDataStore(
     }
 
     suspend fun getProjectModelPreference(key: String): ProjectModelPreference? = store.data.first().projectModelPreferences[key]
+
+    suspend fun setVoiceRecognitionMethod(method: VoiceRecognitionMethod) {
+        store.updateData { it.copy(voiceRecognitionMethod = method) }
+    }
+
+    suspend fun getVoiceRecognitionMethod(): VoiceRecognitionMethod = store.data.first().voiceRecognitionMethod
 }
