@@ -1,8 +1,12 @@
 package net.matsudamper.gptclient
 
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -242,6 +246,9 @@ private fun Navigation(
     NavDisplay(
         backStack = backStack,
         onBack = { backStack.removeLastOrNull() },
+        transitionSpec = { fadeContentTransform() },
+        popTransitionSpec = { fadeContentTransform() },
+        predictivePopTransitionSpec = { fadeContentTransform() },
         entryDecorators = listOf(
             rememberSaveableStateHolderNavEntryDecorator(),
             rememberViewModelStoreNavEntryDecorator(),
@@ -283,6 +290,11 @@ private fun Navigation(
             }
         },
     )
+}
+
+private fun fadeContentTransform(): ContentTransform {
+    val animationSpec = tween<Float>(durationMillis = 700)
+    return fadeIn(animationSpec) togetherWith fadeOut(animationSpec)
 }
 
 @Composable
