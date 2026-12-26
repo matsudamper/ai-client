@@ -461,6 +461,7 @@ class ChatViewModel(
                     is AddRequestUseCase.Result.Success,
                     is AddRequestUseCase.Result.WorkInProgress,
                     is AddRequestUseCase.Result.IsLastUserChat,
+                    is AddRequestUseCase.Result.AlreadyAnswered,
                     -> Unit
 
                     is AddRequestUseCase.Result.GptResultError -> {
@@ -542,6 +543,7 @@ class ChatViewModel(
                     is AddRequestUseCase.Result.Success,
                     is AddRequestUseCase.Result.IsLastUserChat,
                     is AddRequestUseCase.Result.WorkInProgress,
+                    is AddRequestUseCase.Result.AlreadyAnswered,
                     -> Unit
 
                     is AddRequestUseCase.Result.GptResultError,
