@@ -162,9 +162,11 @@ public fun ChatList(
                     selectedMedia = uiState.selectedImage,
                     visibleMediaLoading = uiState.visibleMediaLoading,
                     onClickSend = {
-                        if (uiState.listener.onClickSend(state.text.toString())) {
+                        val sent = uiState.listener.onClickSend(state.text.toString())
+                        if (sent) {
                             state.clearText()
                         }
+                        sent
                     },
                     enableSend = uiState.enableSend && state.text.isNotEmpty(),
                     imageAttachmentBlocked = uiState.imageAttachmentBlocked,
