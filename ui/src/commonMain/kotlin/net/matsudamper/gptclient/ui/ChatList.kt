@@ -272,10 +272,17 @@ private fun ScrollToNewMessageEffect(
                 animateScrollToRevealMessage(lastItemIndex)
             } else {
                 val newMessageItemIndex = headerCount + newMessageIndex
-                val lastVisibleItemIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
-                val isReadingHistory = !isRevealingMessage &&
-                    lastVisibleItemIndex != null &&
-                    lastVisibleItemIndex < newMessageItemIndex - 1
+                val lastVisibleItem = listState.layoutInfo.visibleItemsInfo.lastOrNull()
+                val previousMessageItemIndex = newMessageItemIndex - 1
+                val isPreviousMessageEndHidden = when {
+                    lastVisibleItem == null -> false
+                    lastVisibleItem.index == previousMessageItemIndex -> {
+                        lastVisibleItem.offset + lastVisibleItem.size > listState.layoutInfo.viewportEndOffset
+                    }
+
+                    else -> lastVisibleItem.index < previousMessageItemIndex
+                }
+                val isReadingHistory = !isRevealingMessage && isPreviousMessageEndHidden
                 if (!isReadingHistory) {
                     animateScrollToRevealMessage(newMessageItemIndex)
                 }
