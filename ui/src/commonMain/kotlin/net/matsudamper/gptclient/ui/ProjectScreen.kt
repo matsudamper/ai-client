@@ -372,9 +372,11 @@ fun ProjectScreen(
                     enableSend = uiState.enableSend,
                     imageAttachmentBlocked = uiState.imageAttachmentBlocked,
                     onClickSend = {
-                        if (uiState.listener.send(state.text.toString())) {
+                        val sent = uiState.listener.send(state.text.toString())
+                        if (sent) {
                             state.clearText()
                         }
+                        sent
                     },
                 )
             }

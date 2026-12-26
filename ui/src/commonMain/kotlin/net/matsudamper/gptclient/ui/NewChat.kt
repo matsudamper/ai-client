@@ -308,9 +308,11 @@ public fun NewChat(
                         onClickAddImage = { uiState.listener.onClickSelectMedia() },
                         onClickVoice = { uiState.listener.onClickVoice() },
                         onClickSend = {
-                            if (uiState.listener.send(state.text.toString())) {
+                            val sent = uiState.listener.send(state.text.toString())
+                            if (sent) {
                                 state.clearText()
                             }
+                            sent
                         },
                         selectedMedia = uiState.selectedMedia,
                         visibleMediaLoading = uiState.visibleMediaLoading,
