@@ -56,6 +56,7 @@ import compose.icons.feathericons.Image
 import compose.icons.feathericons.Mic
 import net.engawapg.lib.zoomable.rememberZoomState
 import net.engawapg.lib.zoomable.zoomable
+import net.matsudamper.gptclient.ui.DISABLED_CONTENT_ALPHA
 
 data class ChatFooterImage(
     val imageUri: String,
@@ -83,6 +84,7 @@ internal fun ChatFooter(
     visibleMediaLoading: Boolean,
     enableSend: Boolean,
     imageAttachmentBlocked: Boolean,
+    addImageButtonEnabled: Boolean,
     onClickAddImage: () -> Unit,
     onClickVoice: () -> Unit,
     onClickSend: () -> Unit,
@@ -204,6 +206,7 @@ internal fun ChatFooter(
             onClickSend = onClickSend,
             enableSend = enableSend,
             imageAttachmentBlocked = imageAttachmentBlocked,
+            addImageButtonEnabled = addImageButtonEnabled,
         )
     }
 }
@@ -213,6 +216,7 @@ private fun FooterTextSection(
     textFieldState: TextFieldState,
     enableSend: Boolean,
     imageAttachmentBlocked: Boolean,
+    addImageButtonEnabled: Boolean,
     onClickSelectImage: () -> Unit,
     onClickVoice: () -> Unit,
     onClickSend: () -> Unit,
@@ -224,11 +228,18 @@ private fun FooterTextSection(
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { onClickSelectImage() }) {
+        IconButton(
+            onClick = { onClickSelectImage() },
+            enabled = addImageButtonEnabled,
+        ) {
             Icon(
                 imageVector = FeatherIcons.Image,
                 contentDescription = "add image",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (addImageButtonEnabled) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
+                },
             )
         }
         Row(

@@ -189,6 +189,7 @@ class ChatViewModel(
             modelInfo = null,
             enableSend = false,
             imageAttachmentBlocked = false,
+            addImageButtonEnabled = false,
         ),
     ).also { uiState ->
         viewModelScope.launch {
@@ -276,6 +277,9 @@ class ChatViewModel(
                             model = viewModelState.roomInfo?.room?.modelKey?.let(::findModel),
                             imageCount = viewModelState.selectedMedia.size,
                         ),
+                        addImageButtonEnabled = viewModelState.roomInfo?.room?.modelKey
+                            ?.let(::findModel)
+                            ?.supportsFollowUpImage == true,
                         items = CreateChatMessageUiStateUseCase().create(
                             chats = viewModelState.chats,
                             isChatLoading = viewModelState.isRequestStarting || viewModelState.isWorkInProgress,
