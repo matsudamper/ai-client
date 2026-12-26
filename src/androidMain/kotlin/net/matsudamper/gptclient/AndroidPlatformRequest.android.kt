@@ -27,14 +27,22 @@ class AndroidPlatformRequest(private val context: Context) : PlatformRequest {
                 null
             } ?: return@withContext null
 
-            val mimeType = context.contentResolver.getType(parsedUri)
-                ?: parsedUri.toMimeType()
-                ?: return@withContext null
+            val mimeType = resolveMimeType(parsedUri) ?: return@withContext null
 
             PlatformRequest.ImageData(
                 bytes = bytes,
                 mimeType = mimeType,
             )
+        }
+    }
+
+    override suspend fun isImageReadable(uri: String): Boolean {
+        return withContext(Dispatchers.IO) {
+            val parsedUri = uri.toUri()
+            runCatching {
+                context.contentResolver.openInputStream(parsedUri)?.use { true } == true &&
+                    resolveMimeType(parsedUri) != null
+            }.getOrDefault(false)
         }
     }
 
@@ -168,6 +176,10 @@ class AndroidPlatformRequest(private val context: Context) : PlatformRequest {
             }
             bitmap.compress(compressFormat, LOSSY_IMAGE_QUALITY, outputStream)
         }
+    }
+
+    private fun resolveMimeType(uri: Uri): String? {
+        return context.contentResolver.getType(uri) ?: uri.toMimeType()
     }
 
     private fun Uri.toMimeType(): String? {

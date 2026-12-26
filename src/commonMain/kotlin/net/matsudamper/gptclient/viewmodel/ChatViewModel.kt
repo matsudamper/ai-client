@@ -44,6 +44,7 @@ import net.matsudamper.gptclient.room.entity.ChatRoom
 import net.matsudamper.gptclient.room.entity.ChatRoomId
 import net.matsudamper.gptclient.room.entity.ProjectId
 import net.matsudamper.gptclient.ui.ChatListUiState
+import net.matsudamper.gptclient.ui.chat.ChatErrorMessageComposableInterface
 import net.matsudamper.gptclient.ui.chat.ChatErrorMessageRetryComposableInterface
 import net.matsudamper.gptclient.ui.chat.JsonUiMessageComposableInterface
 import net.matsudamper.gptclient.ui.chat.TextMessageComposableInterface
@@ -56,6 +57,7 @@ class ChatViewModel(
     private val appDatabase: AppDatabase,
     private val insertDataAndAddRequestUseCase: AddRequestUseCase,
     private val localModelRepository: LocalModelRepository,
+    private val platformRequest: PlatformRequest,
 ) : ViewModel() {
     private val jsonUiFormat = Json { ignoreUnknownKeys = true }
 
@@ -220,6 +222,11 @@ class ChatViewModel(
                     viewModelStateFlow.update { viewModelState ->
                         viewModelState.copy(chats = chats)
                     }
+                    val hasUnreadableImage = chats.mapNotNull { it.imageUri }
+                        .any { !platformRequest.isImageReadable(it) }
+                    viewModelStateFlow.update { viewModelState ->
+                        viewModelState.copy(hasUnreadableImage = hasUnreadableImage)
+                    }
                 }
             }
         }
@@ -263,7 +270,8 @@ class ChatViewModel(
                         visibleMediaLoading = viewModelState.isMediaLoading,
                         enableSend = !viewModelState.isRequestStarting &&
                             !viewModelState.isWorkInProgress &&
-                            !viewModelState.isMediaLoading,
+                            !viewModelState.isMediaLoading &&
+                            !viewModelState.hasUnreadableImage,
                         imageAttachmentBlocked = !isImageAttachmentAllowed(
                             model = viewModelState.roomInfo?.room?.modelKey?.let(::findModel),
                             imageCount = viewModelState.selectedMedia.size,
@@ -289,7 +297,15 @@ class ChatViewModel(
                             },
                         ).let { items ->
                             val message = viewModelState.latestChatErrorMessage
-                            if (message != null) {
+                            if (viewModelState.hasUnreadableImage) {
+                                items.plus(
+                                    ChatListUiState.Message.Agent(
+                                        ChatErrorMessageComposableInterface(
+                                            message = AnnotatedString("画像を読み込めないため、このチャットには送信できません"),
+                                        ),
+                                    ),
+                                )
+                            } else if (message != null) {
                                 items.plus(
                                     ChatListUiState.Message.Agent(
                                         ChatErrorMessageRetryComposableInterface(
@@ -626,6 +642,7 @@ class ChatViewModel(
     private data class ViewModelState(
         val roomInfo: RoomInfo? = null,
         val chats: List<Chat> = listOf(),
+        val hasUnreadableImage: Boolean = false,
         val selectedMedia: List<ChatFooterImage> = listOf(),
         val isMediaLoading: Boolean = false,
         /** Work の登録が完了して監視できるようになるまでの、実行中と同じ扱いにする期間 */
