@@ -73,6 +73,7 @@ sealed interface ProjectScreenTestTag {
 
 data class ProjectUiState(
     val projectName: String,
+    val deleteMenuVisible: Boolean,
     val selectedMedia: List<ChatFooterImage>,
     val systemMessage: SystemMessage,
     val visibleMediaLoading: Boolean,
@@ -226,17 +227,10 @@ fun ProjectScreen(
                             expanded = true,
                             onDismissRequest = { visibleMenu = false },
                         ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text("名前変更")
-                                },
-                                onClick = { visibleChangeNameDialog = true },
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text("削除")
-                                },
-                                onClick = { visibleDeleteDialog = true },
+                            ProjectMenuItems(
+                                deleteMenuVisible = uiState.deleteMenuVisible,
+                                onClickChangeName = { visibleChangeNameDialog = true },
+                                onClickDelete = { visibleDeleteDialog = true },
                             )
                         }
                     }
@@ -381,5 +375,27 @@ fun ProjectScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun ProjectMenuItems(
+    deleteMenuVisible: Boolean,
+    onClickChangeName: () -> Unit,
+    onClickDelete: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = {
+            Text("名前変更")
+        },
+        onClick = onClickChangeName,
+    )
+    if (deleteMenuVisible) {
+        DropdownMenuItem(
+            text = {
+                Text("削除")
+            },
+            onClick = onClickDelete,
+        )
     }
 }
