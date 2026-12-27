@@ -232,7 +232,6 @@ fun App(
                         val koin = getKoin()
                         return DeleteVoiceInputUseCase(
                             voiceInputDao = koin.get<AppDatabase>().voiceInputDao(),
-                            voiceInputUsageDao = koin.get<AppDatabase>().voiceInputUsageDao(),
                             audioStorage = koin.get(),
                         )
                     }

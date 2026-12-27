@@ -22,7 +22,4 @@ interface ChatUsageDao {
     suspend fun insertIfChatRoomExists(chatUsage: ChatUsage) {
         if (existsChatRoom(chatUsage.chatRoomId.value)) insert(chatUsage)
     }
-
-    @Query("DELETE FROM chat_usage WHERE chat_room_id = :chatRoomId")
-    suspend fun deleteByChatRoomId(chatRoomId: Long)
 }

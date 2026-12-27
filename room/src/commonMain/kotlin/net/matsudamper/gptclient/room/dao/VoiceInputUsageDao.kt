@@ -22,7 +22,4 @@ interface VoiceInputUsageDao {
     suspend fun insertIfVoiceInputExists(voiceInputUsage: VoiceInputUsage) {
         if (existsVoiceInput(voiceInputUsage.voiceInputId.value)) insert(voiceInputUsage)
     }
-
-    @Query("DELETE FROM voice_input_usage WHERE voice_input_id = :voiceInputId")
-    suspend fun deleteByVoiceInputId(voiceInputId: Long)
 }
