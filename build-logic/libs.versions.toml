@@ -5,10 +5,10 @@ androidCompileSdk = "37"
 androidCompileSdkMinor = "2"
 androidMinSdk = "34"
 androidTargetSdk = "37"
-compose = "1.12.2"
+compose = "1.13.0"
 androidxComposeTest = "1.13.1"
 androidxComposeUiToolingPreview = "1.12.1"
-jetbrainsComposeUiToolingPreview = "1.12.2"
+jetbrainsComposeUiToolingPreview = "1.13.0"
 composeIcons = "1.7.3"
 activity = "1.13.0"
 lifecycle = "2.11.1"
@@ -82,6 +82,9 @@ androidxSqliteBundled = { module = "androidx.sqlite:sqlite-bundled", version.req
 # Koin
 koinCore = { module = "io.insert-koin:koin-core", version.ref = "koin" }
 koinAndroid = { module = "io.insert-koin:koin-android", version.ref = "koin" }
+
+# Audio
+concentus = { module = "io.github.jaredmdobson:concentus", version.require = "1.0.2" }
 
 # LiteRT-LM
 litertlmAndroid = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }

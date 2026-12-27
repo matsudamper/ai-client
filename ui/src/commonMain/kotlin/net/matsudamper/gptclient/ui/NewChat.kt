@@ -52,6 +52,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Calendar
 import compose.icons.feathericons.CreditCard
 import compose.icons.feathericons.Menu
+import compose.icons.feathericons.Mic
 import net.matsudamper.gptclient.ui.component.ChatFooter
 import net.matsudamper.gptclient.ui.component.ChatFooterImage
 import net.matsudamper.gptclient.ui.component.ModelSelectorBar
@@ -102,6 +103,7 @@ public data class NewChatUiState(
             Calendar,
             Card,
             Emoji,
+            VoiceInput,
             Favorite,
         }
 
@@ -258,6 +260,13 @@ public fun NewChat(
                                         NewChatUiState.Project.Icon.Favorite -> {
                                             Icon(
                                                 imageVector = Icons.Filled.Favorite,
+                                                contentDescription = null,
+                                            )
+                                        }
+
+                                        NewChatUiState.Project.Icon.VoiceInput -> {
+                                            Icon(
+                                                imageVector = FeatherIcons.Mic,
                                                 contentDescription = null,
                                             )
                                         }

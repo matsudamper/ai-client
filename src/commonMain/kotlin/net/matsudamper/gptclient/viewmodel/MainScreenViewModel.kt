@@ -10,18 +10,24 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.matsudamper.gptclient.MainScreenUiState
 import net.matsudamper.gptclient.PlatformRequest
+import net.matsudamper.gptclient.entity.VoiceInput
 import net.matsudamper.gptclient.entity.getName
 import net.matsudamper.gptclient.navigation.AppNavigator
 import net.matsudamper.gptclient.navigation.Navigator
 import net.matsudamper.gptclient.room.AppDatabase
+import net.matsudamper.gptclient.room.entity.BuiltinProjectId
 import net.matsudamper.gptclient.room.entity.ChatRoomId
 import net.matsudamper.gptclient.room.entity.ChatRoomWithSummary
+import net.matsudamper.gptclient.room.entity.VoiceInput
+import net.matsudamper.gptclient.room.entity.VoiceInputId
 import net.matsudamper.gptclient.usecase.DeleteChatRoomUseCase
+import net.matsudamper.gptclient.usecase.DeleteVoiceInputUseCase
 import net.matsudamper.gptclient.util.EventSender
 
 class MainScreenViewModel(
     private val appDatabase: AppDatabase,
     private val deleteChatRoomUseCase: DeleteChatRoomUseCase,
+    private val deleteVoiceInputUseCase: DeleteVoiceInputUseCase,
     private val appNavigator: AppNavigator,
 ) : ViewModel() {
     private val eventSender = EventSender<Event>()
@@ -60,28 +66,50 @@ class MainScreenViewModel(
             }
         }
         viewModelScope.launch {
+            appDatabase.voiceInputDao().getAll().collectLatest { voiceInputs ->
+                viewModelStateFlow.update { it.copy(voiceInputs = voiceInputs) }
+            }
+        }
+        viewModelScope.launch {
             viewModelStateFlow.collectLatest { viewModelState ->
                 uiState.update {
                     it.copy(
-                        history = if (viewModelState.rooms == null) {
+                        history = if (viewModelState.rooms == null || viewModelState.voiceInputs == null) {
                             MainScreenUiState.History.Loading
                         } else {
                             MainScreenUiState.History.Loaded(
-                                items = viewModelState.rooms.map { room ->
-                                    MainScreenUiState.HistoryItem(
-                                        listener = HistoryItemListenerImpl(room.chatRoom.id),
-                                        projectName = room.projectName ?: room.chatRoom.builtInProjectId?.getName(),
-                                        updatedAt = room.chatRoom.createDateAt,
-                                        text = room.chatRoom.summary
-                                            ?: room.textMessage?.replace("\n", "")?.takeIf { it.isNotBlank() }
-                                            ?: "(空白)",
-                                    )
-                                },
+                                items = viewModelState.rooms.map { room -> room.toHistoryItem() }
+                                    .plus(viewModelState.voiceInputs.map { voiceInput -> voiceInput.toHistoryItem() })
+                                    .sortedByDescending { item -> item.updatedAt },
                             )
                         },
                     )
                 }
             }
+        }
+    }
+
+    private fun ChatRoomWithSummary.toHistoryItem() = MainScreenUiState.HistoryItem(
+        listener = HistoryItemListenerImpl(chatRoom.id),
+        icon = MainScreenUiState.HistoryItem.Icon.Chat,
+        projectName = projectName ?: chatRoom.builtInProjectId?.getName(),
+        updatedAt = chatRoom.createDateAt,
+        text = chatRoom.summary
+            ?: textMessage?.replace("\n", "")?.takeIf { it.isNotBlank() }
+            ?: "(空白)",
+    )
+
+    private fun VoiceInput.toHistoryItem() = MainScreenUiState.HistoryItem(
+        listener = VoiceInputHistoryItemListener(id),
+        icon = MainScreenUiState.HistoryItem.Icon.VoiceInput,
+        projectName = BuiltinProjectId.VoiceInput.getName(),
+        updatedAt = createdAt,
+        text = (summary ?: text).replace("\n", "").ifBlank { "(空白)" },
+    )
+
+    private inner class VoiceInputHistoryItemListener(val voiceInputId: VoiceInputId) : MainScreenUiState.HistoryItemListener {
+        override fun onClick() {
+            appNavigator.navigateClearToStart(Navigator.VoiceInput.create(voiceInputId = voiceInputId))
         }
     }
 
@@ -108,6 +136,7 @@ class MainScreenViewModel(
                     },
                 )
             }
+            deleteVoiceInputUseCase.deleteAllFinished()
         }
     }
 
@@ -119,5 +148,5 @@ class MainScreenViewModel(
         }
     }
 
-    private data class ViewModelState(val rooms: List<ChatRoomWithSummary>? = null)
+    private data class ViewModelState(val rooms: List<ChatRoomWithSummary>? = null, val voiceInputs: List<VoiceInput>? = null)
 }

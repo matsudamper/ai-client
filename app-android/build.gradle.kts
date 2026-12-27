@@ -102,7 +102,7 @@ dependencies {
     implementation(libs.androidxWorkRuntime)
     implementation(libs.androidActivityActivityCompose)
     implementation(libs.koinAndroid)
-    implementation(compose.material3)
+    implementation(libs.composeMaterial3)
     implementation(compose.ui)
     implementation(compose.runtime)
     implementation(libs.androidxComposeUiToolingPreview)

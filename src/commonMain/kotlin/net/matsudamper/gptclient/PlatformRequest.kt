@@ -1,6 +1,8 @@
 package net.matsudamper.gptclient
 
 interface PlatformRequest {
+    val isShareTextSupported: Boolean
+
     suspend fun readImageData(uri: String): ImageData?
     suspend fun isImageReadable(uri: String): Boolean
     fun openLink(url: String)
@@ -11,6 +13,9 @@ interface PlatformRequest {
     suspend fun deleteFile(uri: String): Boolean
     fun showToast(text: String)
     fun copyToClipboard(text: String)
+
+    /** 共有先のアプリを選ぶ画面を開く。[isShareTextSupported] が false の場合は何もしない */
+    fun shareText(text: String)
 
     /**
      * 画像を必要に応じて切り抜き、指定フォーマットで保存した参照文字列を返します。
