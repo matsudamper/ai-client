@@ -80,6 +80,7 @@ class VoiceInputViewModel(
     private val pendingSaves = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     private val viewModelStateFlow = MutableStateFlow(ViewModelState())
     private var captureJob: Job? = null
+    private var openRecordJob: Job? = null
     private var processingCancelRequest: CompletableDeferred<Unit>? = null
     private val recordCreationMutex = Mutex()
     private var lastOpenRequestId: Long? = null
@@ -276,6 +277,7 @@ class VoiceInputViewModel(
     }
 
     private fun startRecording() {
+        openRecordJob?.cancel()
         saveCurrentText()
         viewModelStateFlow.update { it.copy(phase = Phase.Starting, errorMessage = null) }
         viewModelScope.launch {
@@ -649,7 +651,7 @@ class VoiceInputViewModel(
         val state = viewModelStateFlow.value
         if (state.phase != Phase.Idle || state.current?.id == id) return
         leaveCurrentRecord()
-        viewModelScope.launch {
+        openRecordJob = viewModelScope.launch {
             // 直前の編集が保存される前の古い文章を読み込むと、その文章で上書きしてしまう
             awaitPendingSaves()
             val record = voiceInputDao.get(id.value) ?: return@launch
@@ -707,6 +709,7 @@ class VoiceInputViewModel(
 
     /** 音声も文章も無いまま離れたものは、履歴に残さない */
     private fun leaveCurrentRecord() {
+        openRecordJob?.cancel()
         val state = viewModelStateFlow.value
         val isEmpty = state.current?.audioPcmByteCount == 0L && textFieldState.text.isBlank()
         val emptyRecord = state.records.firstOrNull { isEmpty && it.id == state.current?.id }
