@@ -78,6 +78,7 @@ class VoiceInputViewModel(
                 Phase.Idle -> startRecording()
                 Phase.Recording -> stopRecording()
                 Phase.Starting,
+                Phase.Finalizing,
                 Phase.Recognizing,
                 Phase.Correcting,
                 Phase.Deleting,
@@ -308,9 +309,12 @@ class VoiceInputViewModel(
             return
         }
 
-        viewModelStateFlow.update { it.copy(phase = Phase.Recognizing) }
+        if (liveJob != null) {
+            viewModelStateFlow.update { it.copy(phase = Phase.Finalizing) }
+        }
         val recognizedRealtime = liveJob?.await() == true
         if (!recognizedRealtime) {
+            viewModelStateFlow.update { it.copy(phase = Phase.Recognizing) }
             recognizeSegment(
                 apiKey = apiKey,
                 audioFileName = current.audioFileName,
@@ -606,6 +610,7 @@ class VoiceInputViewModel(
             -> textFieldState.text.toString()
 
             Phase.Recording,
+            Phase.Finalizing,
             Phase.Recognizing,
             Phase.Correcting,
             -> state.confirmedText
@@ -640,6 +645,9 @@ class VoiceInputViewModel(
         Idle,
         Starting,
         Recording,
+
+        /** リアルタイム認識の録音を止め、最後の発話が確定するのを待っている */
+        Finalizing,
         Recognizing,
         Correcting,
         Deleting,

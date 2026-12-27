@@ -371,14 +371,14 @@ private fun TextActions(
         when (uiState.revertButton) {
             VoiceInputUiState.RevertButton.UndoCorrection -> {
                 RevertButton(
-                    text = "修正を取り消す",
+                    text = "修正を取消",
                     onClick = { uiState.listener.onClickUndo() },
                 )
             }
 
             VoiceInputUiState.RevertButton.DeleteLastInput -> {
                 RevertButton(
-                    text = "直前の録音を取り消す",
+                    text = "直前の入力を取消",
                     onClick = { uiState.listener.onClickDeleteLastInput() },
                 )
             }

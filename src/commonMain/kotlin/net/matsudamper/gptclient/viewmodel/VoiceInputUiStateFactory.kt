@@ -27,7 +27,7 @@ internal class VoiceInputUiStateFactory(
         val current = state.current
         val displayedTextBlank = when (state.phase) {
             Phase.Idle, Phase.Starting, Phase.Deleting -> state.editableTextBlank
-            Phase.Recording, Phase.Recognizing, Phase.Correcting -> state.confirmedText.isBlank()
+            Phase.Recording, Phase.Finalizing, Phase.Recognizing, Phase.Correcting -> state.confirmedText.isBlank()
         }
         return VoiceInputUiState(
             recognitionMethods = VoiceRecognitionMethod.entries.map { method ->
@@ -44,7 +44,7 @@ internal class VoiceInputUiStateFactory(
             recordButton = when (state.phase) {
                 Phase.Idle -> VoiceInputUiState.RecordButton.Start(enabled = true)
                 Phase.Recording -> VoiceInputUiState.RecordButton.Stop(enabled = !state.stopRequested)
-                Phase.Starting, Phase.Recognizing, Phase.Correcting, Phase.Deleting -> VoiceInputUiState.RecordButton.Start(enabled = false)
+                Phase.Starting, Phase.Finalizing, Phase.Recognizing, Phase.Correcting, Phase.Deleting -> VoiceInputUiState.RecordButton.Start(enabled = false)
             },
             newButtonEnabled = idle && current != null,
             shareButtonVisible = shareTextSupported,
@@ -94,7 +94,7 @@ internal class VoiceInputUiStateFactory(
                 }
             }
 
-            Phase.Recording, Phase.Recognizing, Phase.Correcting -> VoiceInputUiState.Transcript.Recognizing(
+            Phase.Recording, Phase.Finalizing, Phase.Recognizing, Phase.Correcting -> VoiceInputUiState.Transcript.Recognizing(
                 confirmedText = state.confirmedText,
                 unconfirmedText = state.interimText,
             )
@@ -103,7 +103,7 @@ internal class VoiceInputUiStateFactory(
 
     private fun createStatus(state: ViewModelState): VoiceInputUiState.Status? {
         return when (state.phase) {
-            Phase.Idle -> null
+            Phase.Idle, Phase.Finalizing -> null
             Phase.Starting -> VoiceInputUiState.Status(text = "録音を準備中...", progressVisible = true)
             Phase.Recording -> VoiceInputUiState.Status(
                 text = "録音中 ${formatTime(state.recordingDurationMillis)}",
@@ -112,7 +112,7 @@ internal class VoiceInputUiStateFactory(
 
             Phase.Recognizing -> VoiceInputUiState.Status(text = "音声を認識中...", progressVisible = true)
             Phase.Correcting -> VoiceInputUiState.Status(text = "文章を修正中...", progressVisible = true)
-            Phase.Deleting -> VoiceInputUiState.Status(text = "取り消し中...", progressVisible = true)
+            Phase.Deleting -> VoiceInputUiState.Status(text = "取消中...", progressVisible = true)
         }
     }
 

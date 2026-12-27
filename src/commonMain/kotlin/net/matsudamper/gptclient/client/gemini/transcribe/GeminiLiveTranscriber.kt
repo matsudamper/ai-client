@@ -3,6 +3,7 @@ package net.matsudamper.gptclient.client.gemini.transcribe
 import java.io.IOException
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -87,6 +88,7 @@ class GeminiLiveTranscriber(
         val reconnectRequested = AtomicBoolean(false)
         val audioStreamEnded = CompletableDeferred<Unit>()
         var interimText = ""
+        var finalReceivedAfterEnd = false
 
         coroutineScope {
             val sender = launch {
@@ -110,7 +112,14 @@ class GeminiLiveTranscriber(
             }
 
             while (true) {
-                val received = receiveUntilSettled(audioStreamEnded = audioStreamEnded, hasInterim = interimText.isNotEmpty())
+                val received = receiveUntilSettled(
+                    audioStreamEnded = audioStreamEnded,
+                    settleTimeout = when {
+                        interimText.isNotEmpty() -> FINAL_RESULT_TIMEOUT
+                        finalReceivedAfterEnd -> SETTLE_TIMEOUT_AFTER_FINAL
+                        else -> SETTLE_TIMEOUT
+                    },
+                )
                 val message = when (received) {
                     is Received.Message -> received.message
                     Received.Settled -> break
@@ -129,6 +138,7 @@ class GeminiLiveTranscriber(
                 val final = content?.inputTranscription
                 if (final != null) {
                     interimText = ""
+                    finalReceivedAfterEnd = audioStreamEnded.isCompleted
                     onEvent(Event.Final(final.text.orEmpty()))
                 }
 
@@ -148,7 +158,7 @@ class GeminiLiveTranscriber(
     /** 音声の終端を示すメッセージは無いため、送信完了後に一定時間何も届かなければ全て受け取ったとみなす */
     private suspend fun DefaultClientWebSocketSession.receiveUntilSettled(
         audioStreamEnded: CompletableDeferred<Unit>,
-        hasInterim: Boolean,
+        settleTimeout: Duration,
     ): Received {
         if (!audioStreamEnded.isCompleted) {
             val received = select<Received?> {
@@ -157,8 +167,7 @@ class GeminiLiveTranscriber(
             }
             if (received != null) return received
         }
-        val timeout = if (hasInterim) FINAL_RESULT_TIMEOUT else SETTLE_TIMEOUT
-        return withTimeoutOrNull(timeout) {
+        return withTimeoutOrNull(settleTimeout) {
             incoming.receiveCatching().getOrNull()?.toReceived() ?: Received.Closed
         } ?: Received.Settled
     }
@@ -226,8 +235,9 @@ class GeminiLiveTranscriber(
         private val CONNECT_TIMEOUT = 15.seconds
         private val SESSION_PREFERRED_DURATION = 8.minutes
         private val SESSION_MAX_DURATION = 9.minutes + 30.seconds
-        private val FINAL_RESULT_TIMEOUT = 8.seconds
+        private val FINAL_RESULT_TIMEOUT = 4.seconds
         private val SETTLE_TIMEOUT = 2.seconds
+        private val SETTLE_TIMEOUT_AFTER_FINAL = 700.milliseconds
         private val CLOSE_REASON_TIMEOUT = 500.milliseconds
     }
 }
