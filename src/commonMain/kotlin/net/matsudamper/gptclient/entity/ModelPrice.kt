@@ -55,10 +55,6 @@ data class ModelPrice(
                 standardRate = Rate(inputNanoUsd = 200, cachedInputNanoUsd = 20, outputNanoUsd = 1_250),
                 longContext = null,
             ),
-            "gemini-3.1-flash-lite" to ModelPrice(
-                standardRate = Rate(inputNanoUsd = 250, cachedInputNanoUsd = 25, outputNanoUsd = 1_500),
-                longContext = null,
-            ),
             "gemini-3.5-flash-lite" to ModelPrice(
                 standardRate = Rate(inputNanoUsd = 300, cachedInputNanoUsd = 30, outputNanoUsd = 2_500),
                 longContext = null,
@@ -69,6 +65,14 @@ data class ModelPrice(
             ),
             "gemini-4-neon" to ModelPrice(
                 standardRate = Rate(inputNanoUsd = 3_000, cachedInputNanoUsd = 150, outputNanoUsd = 15_000),
+                longContext = null,
+            ),
+            "gemini-transcribe-1" to ModelPrice(
+                standardRate = Rate(inputNanoUsd = 1_250, cachedInputNanoUsd = 1_250, outputNanoUsd = 7_500),
+                longContext = null,
+            ),
+            "gemini-transcribe-live-1" to ModelPrice(
+                standardRate = Rate(inputNanoUsd = 2_500, cachedInputNanoUsd = 2_500, outputNanoUsd = 15_000),
                 longContext = null,
             ),
         )

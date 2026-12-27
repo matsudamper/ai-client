@@ -3,6 +3,7 @@ package net.matsudamper.gptclient.client.gemini.transcribe
 import java.io.IOException
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -27,6 +28,7 @@ import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readBytes
+import net.matsudamper.gptclient.client.AiClient
 import net.matsudamper.gptclient.util.toDetailMessage
 import net.matsudamper.gptclient.voice.VoiceAudioFormat
 
@@ -43,6 +45,9 @@ class GeminiLiveTranscriber(
 
         /** 確定した発話。これまでの確定結果の後ろに続く */
         data class Final(val text: String) : Event
+
+        /** 1 接続分の使用量。送信した音声の長さから計算した目安 */
+        data class EstimatedUsage(val usage: AiClient.AiResponse.Usage) : Event
     }
 
     /** @param audio [VoiceAudioFormat] の PCM。閉じると残りの認識結果を受け取って完了する */
@@ -51,12 +56,20 @@ class GeminiLiveTranscriber(
             createClient().use { client ->
                 while (true) {
                     val firstChunk = audio.receiveCatching().getOrNull() ?: break
-                    client.webSocket("$endpoint?key=$apiKey") {
-                        runSession(
-                            firstChunk = firstChunk,
-                            audio = audio,
-                            onEvent = { event -> this@channelFlow.send(event) },
-                        )
+                    val sentPcmByteCount = AtomicLong(0)
+                    try {
+                        client.webSocket("$endpoint?key=$apiKey") {
+                            runSession(
+                                firstChunk = firstChunk,
+                                audio = audio,
+                                onAudioSent = { pcm -> sentPcmByteCount.addAndGet(pcm.size.toLong()) },
+                                onEvent = { event -> this@channelFlow.send(event) },
+                            )
+                        }
+                    } finally {
+                        if (sentPcmByteCount.get() > 0) {
+                            send(Event.EstimatedUsage(estimateUsage(pcmByteCount = sentPcmByteCount.get())))
+                        }
                     }
                 }
             }
@@ -80,6 +93,7 @@ class GeminiLiveTranscriber(
     private suspend fun DefaultClientWebSocketSession.runSession(
         firstChunk: ByteArray,
         audio: ReceiveChannel<ByteArray>,
+        onAudioSent: (ByteArray) -> Unit,
         onEvent: suspend (Event) -> Unit,
     ) {
         sendMessage(createSetupMessage())
@@ -95,9 +109,11 @@ class GeminiLiveTranscriber(
             val sender = launch {
                 try {
                     sendMessage(createAudioMessage(firstChunk))
+                    onAudioSent(firstChunk)
                     while (!reconnectRequested.get() && sessionStartedAt.elapsedNow() < SESSION_MAX_DURATION) {
                         val chunk = audio.receiveCatching().getOrNull() ?: break
                         sendMessage(createAudioMessage(chunk))
+                        onAudioSent(chunk)
                     }
                     sendMessage(
                         GeminiLiveClientMessage(
@@ -211,6 +227,22 @@ class GeminiLiveTranscriber(
         )
     }
 
+    /**
+     * usageMetadata が接続の累計か差分かは公式の資料に無く、合算すると過大になり得る。
+     * そのため、料金表に載っている換算値で計算する。
+     *
+     * https://ai.google.dev/gemini-api/docs/pricing#gemini-transcribe-live-1
+     */
+    private fun estimateUsage(pcmByteCount: Long): AiClient.AiResponse.Usage {
+        val durationMillis = VoiceAudioFormat.bytesToMillis(pcmByteCount)
+        return AiClient.AiResponse.Usage(
+            modelName = MODEL_NAME,
+            inputTokens = (durationMillis * INPUT_TOKENS_PER_MINUTE / MILLIS_PER_MINUTE).toInt(),
+            cachedInputTokens = 0,
+            outputTokens = (durationMillis * OUTPUT_TOKENS_PER_MINUTE / MILLIS_PER_MINUTE).toInt(),
+        )
+    }
+
     private fun createSetupMessage() = GeminiLiveClientMessage(
         setup = GeminiLiveClientMessage.Setup(
             model = "models/$MODEL_NAME",
@@ -238,7 +270,11 @@ class GeminiLiveTranscriber(
         const val DEFAULT_ENDPOINT =
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 
-        private const val MODEL_NAME = "gemini-transcribe-live-1"
+        const val MODEL_NAME = "gemini-transcribe-live-1"
+
+        private const val INPUT_TOKENS_PER_MINUTE = 25 * 60
+        private const val OUTPUT_TOKENS_PER_MINUTE = 175
+        private const val MILLIS_PER_MINUTE = 60 * 1000
         private val CONNECT_TIMEOUT = 15.seconds
         private val SESSION_PREFERRED_DURATION = 8.minutes
         private val SESSION_MAX_DURATION = 9.minutes + 30.seconds

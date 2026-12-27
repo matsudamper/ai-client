@@ -24,12 +24,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import net.matsudamper.gptclient.ui.ChatListUiState
 import net.matsudamper.gptclient.ui.theme.AppTheme
+
+sealed interface UsageUiState {
+    data class Recorded(
+        val inputTokens: String,
+        val cachedInputTokens: String,
+        val outputTokens: String,
+        val totalTokens: String,
+        val estimatedCost: String,
+        val notes: List<String>,
+    ) : UsageUiState
+
+    data class NotRecorded(val message: String) : UsageUiState
+}
 
 @Composable
 internal fun UsageMenu(
-    usage: ChatListUiState.Usage,
+    usage: UsageUiState,
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -50,8 +62,8 @@ internal fun UsageMenu(
 }
 
 @Composable
-private fun UsageMenuContent(
-    usage: ChatListUiState.Usage,
+internal fun UsageMenuContent(
+    usage: UsageUiState,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -61,14 +73,14 @@ private fun UsageMenuContent(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         when (usage) {
-            is ChatListUiState.Usage.NotRecorded -> {
+            is UsageUiState.NotRecorded -> {
                 Text(
                     text = usage.message,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
 
-            is ChatListUiState.Usage.Recorded -> {
+            is UsageUiState.Recorded -> {
                 UsageRow(label = "入力トークン", value = usage.inputTokens, style = MaterialTheme.typography.bodyMedium)
                 UsageRow(label = "うちキャッシュ", value = usage.cachedInputTokens, style = MaterialTheme.typography.bodySmall)
                 UsageRow(label = "出力トークン", value = usage.outputTokens, style = MaterialTheme.typography.bodyMedium)
@@ -109,7 +121,7 @@ internal fun UsageMenuPreviewContent(isDark: Boolean) {
         Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
             Column {
                 UsageMenuContent(
-                    usage = ChatListUiState.Usage.Recorded(
+                    usage = UsageUiState.Recorded(
                         inputTokens = "12,345",
                         cachedInputTokens = "4,096",
                         outputTokens = "2,345",
@@ -120,7 +132,7 @@ internal fun UsageMenuPreviewContent(isDark: Boolean) {
                 )
                 HorizontalDivider()
                 UsageMenuContent(
-                    usage = ChatListUiState.Usage.NotRecorded(message = "トークン数の記録がありません"),
+                    usage = UsageUiState.NotRecorded(message = "トークン数の記録がありません"),
                 )
             }
         }

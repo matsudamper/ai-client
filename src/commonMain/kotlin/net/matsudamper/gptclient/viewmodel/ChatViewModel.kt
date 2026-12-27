@@ -51,6 +51,7 @@ import net.matsudamper.gptclient.ui.chat.ChatErrorMessageRetryComposableInterfac
 import net.matsudamper.gptclient.ui.chat.JsonUiMessageComposableInterface
 import net.matsudamper.gptclient.ui.chat.TextMessageComposableInterface
 import net.matsudamper.gptclient.ui.component.ChatFooterImage
+import net.matsudamper.gptclient.ui.component.UsageUiState
 import net.matsudamper.gptclient.ui.jsonui.UiNode
 import net.matsudamper.gptclient.util.EventSender
 
@@ -458,10 +459,10 @@ class ChatViewModel(
             .distinctUntilChanged()
     }
 
-    private fun createUsageUiState(viewModelState: ViewModelState): ChatListUiState.Usage {
+    private fun createUsageUiState(viewModelState: ViewModelState): UsageUiState {
         val room = viewModelState.roomInfo?.room
         val model = room?.modelKey?.let(::findModel)
-        return CreateUsageUiStateUseCase().create(
+        return CreateUsageUiStateUseCase().createForChat(
             usages = viewModelState.usages,
             chats = viewModelState.chats,
             model = model,

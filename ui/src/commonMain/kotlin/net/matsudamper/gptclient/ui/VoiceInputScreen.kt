@@ -88,6 +88,8 @@ import compose.icons.feathericons.Trash2
 import net.matsudamper.gptclient.ui.component.ModelSelectorDialog
 import net.matsudamper.gptclient.ui.component.ModelSelectorUiState
 import net.matsudamper.gptclient.ui.component.SelectableListItem
+import net.matsudamper.gptclient.ui.component.UsageMenuContent
+import net.matsudamper.gptclient.ui.component.UsageUiState
 import net.matsudamper.gptclient.ui.theme.AppTheme
 
 private val HorizontalPadding = 12.dp
@@ -118,6 +120,7 @@ data class VoiceInputUiState(
     val correctButtonEnabled: Boolean,
     val correctionModelSelector: ModelSelectorUiState,
     val history: List<HistoryItem>,
+    val usage: UsageUiState,
     val listener: Listener,
 ) {
     data class RecognitionMethod(
@@ -271,6 +274,7 @@ fun VoiceInputScreen(
                         Icon(imageVector = FeatherIcons.Clock, contentDescription = "録音履歴")
                     }
                     OptionMenu(
+                        usage = uiState.usage,
                         correctionModelName = uiState.correctionModelSelector.selectedModelName,
                         audioCompressionLabel = uiState.audioCompressionLabel,
                         onClickCorrectionModel = { visibleCorrectionModelDialog = true },
@@ -345,6 +349,7 @@ fun VoiceInputScreen(
 
 @Composable
 private fun OptionMenu(
+    usage: UsageUiState,
     correctionModelName: String,
     audioCompressionLabel: String,
     onClickCorrectionModel: () -> Unit,
@@ -359,7 +364,11 @@ private fun OptionMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 2)) {
+                UsageMenuContent(usage = usage)
+            }
+            Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
                 DropdownMenuItem(
                     onClick = {
                         expanded = false
@@ -914,6 +923,7 @@ private fun createPreviewUiState(
             },
         ),
         history = listOf(),
+        usage = UsageUiState.NotRecorded(message = "トークン数の記録がありません"),
         listener = object : VoiceInputUiState.Listener {
             override fun onClickRecord() = Unit
             override fun onErrorMessageShown() = Unit

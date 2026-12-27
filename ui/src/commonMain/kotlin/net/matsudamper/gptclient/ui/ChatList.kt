@@ -59,6 +59,7 @@ import net.matsudamper.gptclient.ui.chat.TextMessageComposableInterface
 import net.matsudamper.gptclient.ui.component.ChatFooter
 import net.matsudamper.gptclient.ui.component.ChatFooterImage
 import net.matsudamper.gptclient.ui.component.UsageMenu
+import net.matsudamper.gptclient.ui.component.UsageUiState
 import net.matsudamper.gptclient.ui.theme.AppTheme
 
 data class ChatListUiState(
@@ -71,23 +72,10 @@ data class ChatListUiState(
     val enableSend: Boolean,
     val imageAttachmentBlocked: Boolean,
     val addImageButtonEnabled: Boolean,
-    val usage: Usage,
+    val usage: UsageUiState,
     val listener: Listener,
 ) {
     data class ModelInfo(val modelName: String, val description: String?)
-
-    sealed interface Usage {
-        data class Recorded(
-            val inputTokens: String,
-            val cachedInputTokens: String,
-            val outputTokens: String,
-            val totalTokens: String,
-            val estimatedCost: String,
-            val notes: List<String>,
-        ) : Usage
-
-        data class NotRecorded(val message: String) : Usage
-    }
 
     sealed interface Message {
         val uiSet: ChatMessageComposableInterface
@@ -390,7 +378,7 @@ internal fun ChatListPreviewContent(isDark: Boolean, addImageButtonEnabled: Bool
                     enableSend = true,
                     imageAttachmentBlocked = false,
                     addImageButtonEnabled = addImageButtonEnabled,
-                    usage = ChatListUiState.Usage.NotRecorded(message = "トークン数の記録がありません"),
+                    usage = UsageUiState.NotRecorded(message = "トークン数の記録がありません"),
                     listener = object : ChatListUiState.Listener {
                         override fun onClickImage() = Unit
                         override fun onClickVoice() = Unit

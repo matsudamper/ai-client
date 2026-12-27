@@ -9,6 +9,7 @@ import net.matsudamper.gptclient.room.migration.Migration4to5
 import net.matsudamper.gptclient.room.migration.Migration5to6
 import net.matsudamper.gptclient.room.migration.Migration6to7
 import net.matsudamper.gptclient.room.migration.Migration7to8
+import net.matsudamper.gptclient.room.migration.Migration8to9
 
 object RoomPlatformBuilder {
     fun create(context: Context): AppDatabase = Room.databaseBuilder<AppDatabase>(
@@ -22,5 +23,6 @@ object RoomPlatformBuilder {
         Migration5to6,
         Migration6to7,
         Migration7to8,
+        Migration8to9,
     ).build()
 }

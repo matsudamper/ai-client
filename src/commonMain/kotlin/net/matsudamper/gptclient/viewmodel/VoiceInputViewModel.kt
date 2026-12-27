@@ -19,6 +19,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -29,6 +31,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import net.matsudamper.gptclient.MicrophonePermissionRequest
 import net.matsudamper.gptclient.PlatformRequest
+import net.matsudamper.gptclient.client.AiClient
 import net.matsudamper.gptclient.client.gemini.transcribe.GeminiBatchTranscriber
 import net.matsudamper.gptclient.client.gemini.transcribe.GeminiLiveTranscriber
 import net.matsudamper.gptclient.client.gemini.transcribe.GeminiTranscriptCorrector
@@ -42,9 +45,11 @@ import net.matsudamper.gptclient.entity.VoiceInput
 import net.matsudamper.gptclient.entity.projectUsageKey
 import net.matsudamper.gptclient.navigation.Navigator
 import net.matsudamper.gptclient.room.dao.VoiceInputDao
+import net.matsudamper.gptclient.room.dao.VoiceInputUsageDao
 import net.matsudamper.gptclient.room.entity.BuiltinProjectId
 import net.matsudamper.gptclient.room.entity.VoiceInput
 import net.matsudamper.gptclient.room.entity.VoiceInputId
+import net.matsudamper.gptclient.room.entity.VoiceInputUsage
 import net.matsudamper.gptclient.ui.VoiceInputUiState
 import net.matsudamper.gptclient.usecase.DeleteVoiceInputUseCase
 import net.matsudamper.gptclient.usecase.ProcessingVoiceInputStore
@@ -62,6 +67,7 @@ import net.matsudamper.gptclient.voice.WavFileWriter
 
 class VoiceInputViewModel(
     private val voiceInputDao: VoiceInputDao,
+    private val voiceInputUsageDao: VoiceInputUsageDao,
     private val deleteVoiceInputUseCase: DeleteVoiceInputUseCase,
     private val settingDataStore: SettingDataStore,
     private val audioStorage: VoiceAudioStorage,
@@ -190,6 +196,16 @@ class VoiceInputViewModel(
             voiceInputDao.getAll().collectLatest { records ->
                 viewModelStateFlow.update { it.copy(records = records) }
                 closeCurrentRecordIfDeleted(records)
+            }
+        }
+        viewModelScope.launch {
+            viewModelStateFlow.map { it.current?.id }.distinctUntilChanged().collectLatest { id ->
+                viewModelStateFlow.update { it.copy(usages = listOf()) }
+                if (id != null) {
+                    voiceInputUsageDao.get(id.value).collect { usages ->
+                        viewModelStateFlow.update { it.copy(usages = usages) }
+                    }
+                }
             }
         }
         viewModelScope.launch {
@@ -323,7 +339,7 @@ class VoiceInputViewModel(
 
         val liveAudio = Channel<ByteArray>(Channel.UNLIMITED)
         val liveJob = when (method) {
-            VoiceRecognitionMethod.REALTIME -> viewModelScope.async { recognizeRealtime(apiKey = apiKey, audio = liveAudio) }
+            VoiceRecognitionMethod.REALTIME -> viewModelScope.async { recognizeRealtime(id = current.id, apiKey = apiKey, audio = liveAudio) }
             VoiceRecognitionMethod.BATCH -> {
                 liveAudio.close()
                 null
@@ -354,6 +370,7 @@ class VoiceInputViewModel(
             viewModelStateFlow.update { it.copy(phase = Phase.Recognizing) }
             runCancellableProcessing {
                 recognizeSegment(
+                    id = current.id,
                     apiKey = apiKey,
                     audioFileName = current.audioFileName,
                     startPcmByte = startPcmByte,
@@ -456,7 +473,7 @@ class VoiceInputViewModel(
     }
 
     /** @return 最後まで認識できたか */
-    private suspend fun recognizeRealtime(apiKey: String, audio: ReceiveChannel<ByteArray>): Boolean {
+    private suspend fun recognizeRealtime(id: VoiceInputId, apiKey: String, audio: ReceiveChannel<ByteArray>): Boolean {
         try {
             GeminiLiveTranscriber(
                 apiKey = apiKey,
@@ -477,6 +494,8 @@ class VoiceInputViewModel(
                         saveCurrentText()
                         saveSummaryIfAbsent(event.text)
                     }
+
+                    is GeminiLiveTranscriber.Event.EstimatedUsage -> saveUsage(id = id, usage = event.usage)
                 }
             }
             return true
@@ -496,13 +515,22 @@ class VoiceInputViewModel(
         }
     }
 
-    private suspend fun recognizeSegment(apiKey: String, audioFileName: String, startPcmByte: Long, precedingText: String) {
+    private suspend fun recognizeSegment(
+        id: VoiceInputId,
+        apiKey: String,
+        audioFileName: String,
+        startPcmByte: Long,
+        precedingText: String,
+    ) {
         try {
             val text = audioStorage.useSegment(fileName = audioFileName, startPcmByte = startPcmByte) { segmentFile ->
                 GeminiBatchTranscriber(
                     apiKey = apiKey,
                     audioEncoder = getAudioEncoder(),
-                ).transcribe(segmentFile)
+                ).transcribe(
+                    wavFile = segmentFile,
+                    onUsage = { usage -> saveUsage(id = id, usage = usage) },
+                )
             }
             currentCoroutineContext().ensureActive()
             viewModelStateFlow.update {
@@ -517,6 +545,26 @@ class VoiceInputViewModel(
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
             showError(prefix = "音声認識に失敗しました", throwable = e)
+        }
+    }
+
+    private suspend fun saveUsage(id: VoiceInputId, usage: AiClient.AiResponse.Usage) {
+        try {
+            voiceInputUsageDao.insertIfVoiceInputExists(
+                VoiceInputUsage(
+                    voiceInputId = id,
+                    modelName = usage.modelName,
+                    inputTokens = usage.inputTokens,
+                    cachedInputTokens = usage.cachedInputTokens,
+                    outputTokens = usage.outputTokens,
+                    createDateAt = Instant.now(),
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // 使用量を記録できなくても、認識や修正の結果は失わせない
+            Log.e("VoiceInputViewModel", e.stackTraceToString())
         }
     }
 
@@ -581,6 +629,7 @@ class VoiceInputViewModel(
                 ).correct(
                     wavFile = segmentFile,
                     transcript = targetText.trim(),
+                    onUsage = { usage -> saveUsage(id = current.id, usage = usage) },
                 )
             }
             currentCoroutineContext().ensureActive()
@@ -887,6 +936,7 @@ class VoiceInputViewModel(
         val correctionModel: ChatGptModel.Remote.Gemini = ChatGptModel.Remote.Gemini.GeminiHelium,
         val billingKeySelectionKeys: Set<String> = setOf(),
         val records: List<VoiceInput> = listOf(),
+        val usages: List<VoiceInputUsage> = listOf(),
     )
 
     private companion object {
