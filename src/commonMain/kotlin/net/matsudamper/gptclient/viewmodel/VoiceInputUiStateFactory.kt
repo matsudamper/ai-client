@@ -57,6 +57,7 @@ internal class VoiceInputUiStateFactory(
                     onClick = { onSelectAudioCompression(compression) },
                 )
             },
+            audioCompressionLabel = state.audioCompression.getLabel(),
             newButtonEnabled = idle && current != null,
             shareButtonVisible = shareTextSupported,
             shareButtonEnabled = !displayedTextBlank,

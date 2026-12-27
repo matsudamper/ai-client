@@ -39,6 +39,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorPosition
 import androidx.compose.material3.MenuDefaults
@@ -89,6 +90,7 @@ import compose.icons.feathericons.Square
 import compose.icons.feathericons.Trash2
 import net.matsudamper.gptclient.ui.component.ModelSelectorDialog
 import net.matsudamper.gptclient.ui.component.ModelSelectorUiState
+import net.matsudamper.gptclient.ui.component.SelectableListItem
 import net.matsudamper.gptclient.ui.theme.AppTheme
 
 private val HorizontalPadding = 12.dp
@@ -104,6 +106,7 @@ data class VoiceInputUiState(
     val errorMessage: String?,
     val recordButton: RecordButton,
     val audioCompressions: List<AudioCompression>,
+    val audioCompressionLabel: String,
     val newButtonEnabled: Boolean,
     val shareButtonVisible: Boolean,
     val shareButtonEnabled: Boolean,
@@ -254,6 +257,14 @@ private fun VoiceInputScreen(
         )
     }
 
+    var visibleAudioCompressionDialog by remember { mutableStateOf(false) }
+    if (visibleAudioCompressionDialog) {
+        AudioCompressionDialog(
+            audioCompressions = uiState.audioCompressions,
+            onDismiss = { visibleAudioCompressionDialog = false },
+        )
+    }
+
     Scaffold(
         modifier = modifier.imePadding(),
         topBar = {
@@ -281,8 +292,9 @@ private fun VoiceInputScreen(
                     }
                     OptionMenu(
                         correctionModelName = uiState.correctionModelSelector.selectedModelName,
-                        audioCompressions = uiState.audioCompressions,
+                        audioCompressionLabel = uiState.audioCompressionLabel,
                         onClickCorrectionModel = { visibleCorrectionModelDialog = true },
+                        onClickAudioCompression = { visibleAudioCompressionDialog = true },
                     )
                 },
             )
@@ -356,8 +368,9 @@ private fun VoiceInputScreen(
 @Composable
 private fun OptionMenu(
     correctionModelName: String,
-    audioCompressions: List<VoiceInputUiState.AudioCompression>,
+    audioCompressionLabel: String,
     onClickCorrectionModel: () -> Unit,
+    onClickAudioCompression: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -368,44 +381,71 @@ private fun OptionMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 2)) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
                 DropdownMenuItem(
                     onClick = {
                         expanded = false
                         onClickCorrectionModel()
                     },
                     text = { Text("文章の修正に使うモデル") },
-                    shape = MenuDefaults.standaloneItemShape,
+                    shape = MenuDefaults.leadingItemShape,
                     supportingText = { Text(correctionModelName) },
                 )
-            }
-            Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
-                MenuDefaults.DropdownMenuGroupLabel {
-                    Text("修正と一括認識で送る音声の圧縮")
-                }
-                audioCompressions.forEachIndexed { index, audioCompression ->
-                    OptionMenuItem(
-                        text = audioCompression.label,
-                        supportingText = audioCompression.description,
-                        selected = audioCompression.selected,
-                        index = index,
-                        count = audioCompressions.size,
-                        onClick = {
-                            expanded = false
-                            audioCompression.onClick()
-                        },
-                    )
-                }
+                DropdownMenuItem(
+                    onClick = {
+                        expanded = false
+                        onClickAudioCompression()
+                    },
+                    text = { Text("送信する音声の圧縮") },
+                    shape = MenuDefaults.trailingItemShape,
+                    supportingText = { Text(audioCompressionLabel) },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun OptionMenuItem(
+private fun AudioCompressionDialog(
+    audioCompressions: List<VoiceInputUiState.AudioCompression>,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("送信する音声の圧縮") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            ) {
+                Text(
+                    modifier = Modifier.padding(bottom = 12.dp),
+                    text = "文章の修正と一括認識で送る音声に使います。",
+                )
+                audioCompressions.forEachIndexed { index, audioCompression ->
+                    SelectableListItem(
+                        text = audioCompression.label,
+                        supportingText = audioCompression.description,
+                        selected = audioCompression.selected,
+                        enabled = true,
+                        index = index,
+                        count = audioCompressions.size,
+                        onClick = { audioCompression.onClick() },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("閉じる")
+            }
+        },
+    )
+}
+
+@Composable
+private fun RecognitionMethodMenuItem(
     text: String,
-    supportingText: String?,
     selected: Boolean,
     index: Int,
     count: Int,
@@ -424,7 +464,6 @@ private fun OptionMenuItem(
                 contentDescription = null,
             )
         },
-        supportingText = supportingText?.let { { Text(it) } },
     )
 }
 
@@ -709,9 +748,8 @@ private fun RecordButton(
         ) {
             DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
                 recognitionMethods.forEachIndexed { index, method ->
-                    OptionMenuItem(
+                    RecognitionMethodMenuItem(
                         text = method.label,
-                        supportingText = null,
                         selected = method.selected,
                         index = index,
                         count = recognitionMethods.size,
@@ -820,6 +858,21 @@ internal fun VoiceInputScreenRecordingPreviewContent(isDark: Boolean) {
 }
 
 @Composable
+internal fun AudioCompressionDialogPreviewContent(isDark: Boolean) {
+    AppTheme(isDark = isDark) {
+        AudioCompressionDialog(
+            audioCompressions = createPreviewUiState(
+                transcript = VoiceInputUiState.Transcript.Recognizing(lockedEndIndex = 0, confirmedText = "", unconfirmedText = ""),
+                status = null,
+                recordButton = VoiceInputUiState.RecordButton.Start(text = "リアルタイム", enabled = true),
+                idle = true,
+            ).audioCompressions,
+            onDismiss = {},
+        )
+    }
+}
+
+@Composable
 internal fun VoiceInputScreenEditingPreviewContent(isDark: Boolean, keyboardVisible: Boolean) {
     AppTheme(isDark = isDark) {
         VoiceInputScreen(
@@ -857,7 +910,11 @@ private fun createPreviewUiState(
         status = status,
         errorMessage = null,
         recordButton = recordButton,
-        audioCompressions = listOf(),
+        audioCompressions = listOf(
+            VoiceInputUiState.AudioCompression(label = "圧縮A", description = "容量は約10分の1", selected = true, onClick = {}),
+            VoiceInputUiState.AudioCompression(label = "圧縮しない", description = "録音したままの容量と音質", selected = false, onClick = {}),
+        ),
+        audioCompressionLabel = "圧縮A",
         newButtonEnabled = idle,
         shareButtonVisible = true,
         shareButtonEnabled = true,

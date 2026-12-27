@@ -32,3 +32,9 @@ private fun VoiceInputEditingDarkPreview() {
 private fun VoiceInputKeyboardVisiblePreview() {
     VoiceInputScreenEditingPreviewContent(isDark = false, keyboardVisible = true)
 }
+
+@Preview(name = "Audio Compression Dialog")
+@Composable
+private fun AudioCompressionDialogPreview() {
+    AudioCompressionDialogPreviewContent(isDark = false)
+}

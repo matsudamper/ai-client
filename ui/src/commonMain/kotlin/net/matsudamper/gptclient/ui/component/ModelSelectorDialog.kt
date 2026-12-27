@@ -4,13 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
@@ -20,8 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import net.matsudamper.gptclient.ui.theme.AppTheme
-
-private val LeadingIconSize = 24.dp
 
 @Composable
 internal fun ModelSelectorDialog(
@@ -38,25 +32,15 @@ internal fun ModelSelectorDialog(
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             ) {
                 uiState.items.forEachIndexed { index, model ->
-                    SegmentedListItem(
+                    SelectableListItem(
+                        text = model.modelName,
+                        supportingText = null,
                         selected = model.selected,
-                        onClick = { model.listener.onClick() },
-                        shapes = ListItemDefaults.segmentedShapes(index = index, count = uiState.items.size),
                         enabled = model.enabled,
-                        leadingContent = {
-                            if (model.selected) {
-                                Icon(
-                                    modifier = Modifier.size(LeadingIconSize),
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                )
-                            } else {
-                                Spacer(modifier = Modifier.size(LeadingIconSize))
-                            }
-                        },
-                    ) {
-                        Text(model.modelName)
-                    }
+                        index = index,
+                        count = uiState.items.size,
+                        onClick = { model.listener.onClick() },
+                    )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 when (val overflow = uiState.overflowMenu) {
