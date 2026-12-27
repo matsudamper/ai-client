@@ -4,6 +4,7 @@ interface PlatformRequest {
     val isShareTextSupported: Boolean
 
     suspend fun readImageData(uri: String): ImageData?
+    suspend fun isImageReadable(uri: String): Boolean
     fun openLink(url: String)
 
     /**

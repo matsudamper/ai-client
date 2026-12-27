@@ -15,6 +15,7 @@ fun LocalModelDefinition.toChatGptModel(
         enableImage = enableImage,
         supportedImageMimeTypes = supportedImageMimeTypes,
         maxImageCount = maxImageCount,
+        supportsFollowUpImage = supportsFollowUpImage,
         defaultToken = defaultToken,
         supportsThinking = supportsThinking,
     )

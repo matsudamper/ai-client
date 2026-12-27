@@ -122,6 +122,7 @@ class MainScreenViewModel(
     }
 
     private fun clearAllHistory() {
+        appNavigator.closeChats()
         viewModelScope.launch {
             val allChatRooms = appDatabase.chatRoomDao().getAll().first()
 
