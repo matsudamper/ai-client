@@ -69,7 +69,7 @@ internal class VoiceInputUiStateFactory(
             ),
             history = state.records.map { record ->
                 VoiceInputUiState.HistoryItem(
-                    text = record.summary?.replace("\n", " ") ?: "(認識結果なし)",
+                    text = (record.summary ?: record.text).replace("\n", " ").ifBlank { "(空白)" },
                     createdAtText = createdAtFormatter.format(record.createdAt),
                     selected = record.id == current?.id,
                     openEnabled = idle,
@@ -87,15 +87,11 @@ internal class VoiceInputUiStateFactory(
     private fun createTranscript(state: ViewModelState): VoiceInputUiState.Transcript {
         return when (state.phase) {
             Phase.Idle, Phase.Starting, Phase.Deleting -> {
-                if (state.current == null) {
-                    VoiceInputUiState.Transcript.Empty
-                } else {
-                    VoiceInputUiState.Transcript.Editable(
-                        textFieldState = textFieldState,
-                        highlightStartIndex = state.lastInput?.startTextIndex
-                            .takeIf { state.current.textBeforeCorrection == null },
-                    )
-                }
+                VoiceInputUiState.Transcript.Editable(
+                    textFieldState = textFieldState,
+                    highlightStartIndex = state.lastInput?.startTextIndex
+                        .takeIf { state.current?.textBeforeCorrection == null },
+                )
             }
 
             Phase.Recording, Phase.Finalizing, Phase.Recognizing, Phase.Correcting -> VoiceInputUiState.Transcript.Recognizing(

@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import net.matsudamper.gptclient.MicrophonePermissionRequest
@@ -70,6 +72,7 @@ class VoiceInputViewModel(
     private val pendingSaves = Channel<TextSnapshot>(Channel.UNLIMITED)
     private val viewModelStateFlow = MutableStateFlow(ViewModelState())
     private var captureJob: Job? = null
+    private val recordCreationMutex = Mutex()
     private var lastOpenRequestId: Long? = null
 
     private val listener = object : VoiceInputUiState.Listener {
@@ -88,8 +91,7 @@ class VoiceInputViewModel(
 
         override fun onClickNew() {
             if (viewModelStateFlow.value.phase != Phase.Idle) return
-            saveCurrentText()
-            closeCurrentRecord()
+            leaveCurrentRecord()
         }
 
         override fun onClickCorrect() {
@@ -178,6 +180,7 @@ class VoiceInputViewModel(
                         lastInput = if (editing) state.lastInput?.follow(text) else state.lastInput,
                     )
                 }
+                if (text.isNotBlank()) getOrCreateCurrentRecord()
                 saveCurrentText()
             }
         }
@@ -218,8 +221,7 @@ class VoiceInputViewModel(
             return
         }
         if (voiceInputId == null) {
-            saveCurrentText()
-            closeCurrentRecord()
+            leaveCurrentRecord()
             return
         }
         viewModelScope.launch {
@@ -269,9 +271,10 @@ class VoiceInputViewModel(
     }
 
     private suspend fun record(apiKey: String, method: VoiceRecognitionMethod) {
-        val continued = viewModelStateFlow.value.current
-        val current = continued ?: createRecord()
-        val precedingText = if (continued != null) textFieldState.text.toString() else ""
+        val startsNewRecord = viewModelStateFlow.value.current == null
+        val current = getOrCreateCurrentRecord()
+        val precedingText = textFieldState.text.toString()
+        saveSummaryIfAbsent(precedingText)
         val startPcmByte = current.audioPcmByteCount
         viewModelStateFlow.update {
             it.copy(
@@ -301,7 +304,7 @@ class VoiceInputViewModel(
 
         if (requireCurrent().audioPcmByteCount == startPcmByte) {
             liveJob?.cancelAndJoin()
-            if (continued == null) {
+            if (startsNewRecord && precedingText.isBlank()) {
                 discardCurrentRecord(id = current.id, audioFileName = current.audioFileName)
             } else {
                 finishProcessing()
@@ -334,6 +337,13 @@ class VoiceInputViewModel(
         // 録音前の状態へ戻すと、追加した内容が失われる
         updateCurrent { it.copy(textBeforeCorrection = null) }
         finishProcessing()
+    }
+
+    /** 手入力と録音のどちらから始めても、作られる音声入力が 1 つになるようにする */
+    private suspend fun getOrCreateCurrentRecord(): CurrentRecord = recordCreationMutex.withLock {
+        viewModelStateFlow.value.current ?: createRecord().also { created ->
+            viewModelStateFlow.update { it.copy(current = created) }
+        }
     }
 
     private suspend fun createRecord(): CurrentRecord {
@@ -517,7 +527,7 @@ class VoiceInputViewModel(
     private fun openRecord(record: VoiceInput) {
         val state = viewModelStateFlow.value
         if (state.phase != Phase.Idle || state.current?.id == record.id) return
-        saveCurrentText()
+        leaveCurrentRecord()
         viewModelStateFlow.update {
             it.copy(
                 current = CurrentRecord(
@@ -555,6 +565,19 @@ class VoiceInputViewModel(
         withContext(Dispatchers.IO) { audioStorage.delete(audioFileName) }
         voiceInputDao.delete(id.value)
         viewModelStateFlow.update { it.copy(phase = Phase.Idle, errorMessage = errorMessage) }
+    }
+
+    /** 音声も文章も無いまま離れたものは、履歴に残さない */
+    private fun leaveCurrentRecord() {
+        val state = viewModelStateFlow.value
+        val isEmpty = state.current?.audioPcmByteCount == 0L && textFieldState.text.isBlank()
+        val emptyRecord = state.records.firstOrNull { isEmpty && it.id == state.current?.id }
+        if (emptyRecord != null) {
+            deleteRecord(emptyRecord)
+        } else {
+            saveCurrentText()
+            closeCurrentRecord()
+        }
     }
 
     private fun closeCurrentRecord() {

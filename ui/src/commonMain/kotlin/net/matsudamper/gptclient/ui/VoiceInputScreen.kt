@@ -100,8 +100,6 @@ data class VoiceInputUiState(
     )
 
     sealed interface Transcript {
-        data object Empty : Transcript
-
         /** @property highlightStartIndex ここから末尾までを強調する。null の場合は強調しない */
         data class Editable(
             val textFieldState: TextFieldState,
@@ -310,15 +308,6 @@ private fun TranscriptArea(
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     ) {
         when (transcript) {
-            VoiceInputUiState.Transcript.Empty -> {
-                Text(
-                    modifier = contentModifier,
-                    text = "マイクのボタンを押して話してください",
-                    style = textStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
             is VoiceInputUiState.Transcript.Editable -> {
                 val highlightColor = MaterialTheme.colorScheme.primary.copy(alpha = HIGHLIGHT_ALPHA)
                 BasicTextField(
@@ -326,6 +315,18 @@ private fun TranscriptArea(
                     state = transcript.textFieldState,
                     textStyle = textStyle,
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    decorator = { innerTextField ->
+                        Box {
+                            if (transcript.textFieldState.text.isEmpty()) {
+                                Text(
+                                    text = "話すか、文章を入力してください",
+                                    style = textStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
                     outputTransformation = {
                         val start = transcript.highlightStartIndex
                         if (start != null && start < length) {

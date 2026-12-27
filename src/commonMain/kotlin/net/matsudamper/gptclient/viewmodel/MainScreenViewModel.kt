@@ -104,7 +104,7 @@ class MainScreenViewModel(
         icon = MainScreenUiState.HistoryItem.Icon.VoiceInput,
         projectName = BuiltinProjectId.VoiceInput.getName(),
         updatedAt = createdAt,
-        text = summary?.replace("\n", "") ?: "(認識結果なし)",
+        text = (summary ?: text).replace("\n", "").ifBlank { "(空白)" },
     )
 
     private inner class VoiceInputHistoryItemListener(val voiceInputId: VoiceInputId) : MainScreenUiState.HistoryItemListener {
