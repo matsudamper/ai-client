@@ -25,8 +25,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -44,6 +42,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Cpu
 import compose.icons.feathericons.CreditCard
 import compose.icons.feathericons.Lock
+import net.matsudamper.gptclient.ui.theme.AppTheme
 
 data class ModelSelectorUiState(
     val selectedModelName: String,
@@ -289,9 +288,7 @@ private fun ToggleIconButton(
 
 @Composable
 internal fun ModelSelectorBarPreviewContent(isDark: Boolean) {
-    MaterialTheme(
-        colorScheme = if (isDark) darkColorScheme() else lightColorScheme(),
-    ) {
+    AppTheme(isDark = isDark) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
         ) {
@@ -327,9 +324,7 @@ internal fun ModelSelectorBarPreviewContent(isDark: Boolean) {
 
 @Composable
 internal fun ModelSelectorDisabledItemPreviewContent(isDark: Boolean) {
-    MaterialTheme(
-        colorScheme = if (isDark) darkColorScheme() else lightColorScheme(),
-    ) {
+    AppTheme(isDark = isDark) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
         ) {
