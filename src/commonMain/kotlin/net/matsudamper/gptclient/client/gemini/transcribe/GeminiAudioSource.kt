@@ -23,12 +23,15 @@ import io.ktor.util.cio.readChannel
 import io.ktor.utils.io.ByteReadChannel
 import net.matsudamper.gptclient.client.gemini.transcribe.GeminiHttp.bodyOrThrow
 import net.matsudamper.gptclient.util.Log
+import net.matsudamper.gptclient.voice.OggOpusEncoder
 import net.matsudamper.gptclient.voice.VoiceAudioFormat
 
 /** リクエスト全体で 20MB の上限があるため、大きい音声は Files API を経由して渡す */
 internal sealed interface GeminiAudioSource {
-    data class Inline(val base64: String) : GeminiAudioSource
-    data class Uploaded(val uri: String) : GeminiAudioSource
+    val mimeType: String
+
+    data class Inline(override val mimeType: String, val base64: String) : GeminiAudioSource
+    data class Uploaded(override val mimeType: String, val uri: String) : GeminiAudioSource
 
     companion object {
         private const val INLINE_MAX_BYTES = 10 * 1024 * 1024L
@@ -40,20 +43,52 @@ internal sealed interface GeminiAudioSource {
         suspend fun <R> use(
             client: HttpClient,
             apiKey: String,
+            wavFile: File,
+            compressAudio: Boolean,
+            block: suspend (GeminiAudioSource) -> R,
+        ): R {
+            if (!compressAudio) {
+                return send(
+                    client = client,
+                    apiKey = apiKey,
+                    audioFile = wavFile,
+                    mimeType = VoiceAudioFormat.WAV_MIME_TYPE,
+                    block = block,
+                )
+            }
+            val compressedFile = File.createTempFile("voice_input", ".ogg", wavFile.parentFile)
+            try {
+                OggOpusEncoder.encode(wavFile = wavFile, outputFile = compressedFile)
+                return send(
+                    client = client,
+                    apiKey = apiKey,
+                    audioFile = compressedFile,
+                    mimeType = OggOpusEncoder.MIME_TYPE,
+                    block = block,
+                )
+            } finally {
+                compressedFile.delete()
+            }
+        }
+
+        private suspend fun <R> send(
+            client: HttpClient,
+            apiKey: String,
             audioFile: File,
+            mimeType: String,
             block: suspend (GeminiAudioSource) -> R,
         ): R {
             if (audioFile.length() <= INLINE_MAX_BYTES) {
                 val base64 = withContext(Dispatchers.IO) {
                     Base64.getEncoder().encodeToString(audioFile.readBytes())
                 }
-                return block(Inline(base64 = base64))
+                return block(Inline(mimeType = mimeType, base64 = base64))
             }
 
-            val uploadedFile = upload(client = client, apiKey = apiKey, audioFile = audioFile)
+            val uploadedFile = upload(client = client, apiKey = apiKey, audioFile = audioFile, mimeType = mimeType)
             try {
                 val activeFile = awaitActive(client = client, apiKey = apiKey, uploadedFile = uploadedFile)
-                return block(Uploaded(uri = activeFile.uri))
+                return block(Uploaded(mimeType = mimeType, uri = activeFile.uri))
             } finally {
                 withContext(NonCancellable) {
                     delete(client = client, apiKey = apiKey, fileName = uploadedFile.name)
@@ -61,13 +96,13 @@ internal sealed interface GeminiAudioSource {
             }
         }
 
-        private suspend fun upload(client: HttpClient, apiKey: String, audioFile: File): GeminiFile {
+        private suspend fun upload(client: HttpClient, apiKey: String, audioFile: File, mimeType: String): GeminiFile {
             val startResponse = client.post("${GeminiHttp.BASE_URL}/upload/v1beta/files") {
                 header(GeminiHttp.API_KEY_HEADER, apiKey)
                 header("X-Goog-Upload-Protocol", "resumable")
                 header("X-Goog-Upload-Command", "start")
                 header("X-Goog-Upload-Header-Content-Length", audioFile.length().toString())
-                header("X-Goog-Upload-Header-Content-Type", VoiceAudioFormat.WAV_MIME_TYPE)
+                header("X-Goog-Upload-Header-Content-Type", mimeType)
                 header(HttpHeaders.ContentType, ContentType.Application.Json)
                 setBody("""{"file":{"display_name":"voice_input"}}""")
             }

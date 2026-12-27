@@ -47,6 +47,7 @@ internal class VoiceInputUiStateFactory(
                 Phase.Recording -> VoiceInputUiState.RecordButton.Stop(enabled = !state.stopRequested)
                 Phase.Starting, Phase.Finalizing, Phase.Recognizing, Phase.Correcting, Phase.Deleting -> VoiceInputUiState.RecordButton.Start(enabled = false)
             },
+            audioCompressionChecked = state.audioCompressionEnabled,
             newButtonEnabled = idle && current != null,
             shareButtonVisible = shareTextSupported,
             shareButtonEnabled = !displayedTextBlank,

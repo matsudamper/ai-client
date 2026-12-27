@@ -107,6 +107,10 @@ class VoiceInputViewModel(
             correct()
         }
 
+        override fun onChangeAudioCompression(enabled: Boolean) {
+            viewModelScope.launch { settingDataStore.setVoiceAudioCompressionEnabled(enabled) }
+        }
+
         override fun onClickLock() {
             lock()
         }
@@ -206,6 +210,11 @@ class VoiceInputViewModel(
                 }
                 if (text.isNotBlank()) getOrCreateCurrentRecord()
                 saveCurrentText()
+            }
+        }
+        viewModelScope.launch {
+            settingDataStore.getVoiceAudioCompressionEnabledFlow().collectLatest { enabled ->
+                viewModelStateFlow.update { it.copy(audioCompressionEnabled = enabled) }
             }
         }
         viewModelScope.launch {
@@ -472,7 +481,10 @@ class VoiceInputViewModel(
     private suspend fun recognizeSegment(apiKey: String, audioFileName: String, startPcmByte: Long, precedingText: String) {
         try {
             val text = audioStorage.useSegment(fileName = audioFileName, startPcmByte = startPcmByte) { segmentFile ->
-                GeminiBatchTranscriber(apiKey = apiKey).transcribe(segmentFile)
+                GeminiBatchTranscriber(
+                    apiKey = apiKey,
+                    compressAudio = viewModelStateFlow.value.audioCompressionEnabled,
+                ).transcribe(segmentFile)
             }
             currentCoroutineContext().ensureActive()
             viewModelStateFlow.update {
@@ -530,8 +542,12 @@ class VoiceInputViewModel(
                 fileName = current.audioFileName,
                 startPcmByte = lock.pcmByteCount,
             ) { segmentFile ->
-                GeminiTranscriptCorrector(apiKey = apiKey, model = model).correct(
-                    audioFile = segmentFile,
+                GeminiTranscriptCorrector(
+                    apiKey = apiKey,
+                    model = model,
+                    compressAudio = viewModelStateFlow.value.audioCompressionEnabled,
+                ).correct(
+                    wavFile = segmentFile,
                     transcript = targetText.trim(),
                 )
             }
@@ -796,6 +812,7 @@ class VoiceInputViewModel(
         val lastInput: LastVoiceInput? = null,
         val lockBeforeLast: VoiceInputLock? = null,
         val editableTextBlank: Boolean = true,
+        val audioCompressionEnabled: Boolean = true,
         val stopRequested: Boolean = false,
         val recordingDurationMillis: Long = 0,
         val errorMessage: String? = null,

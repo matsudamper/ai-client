@@ -25,7 +25,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -71,6 +74,7 @@ import compose.icons.feathericons.Clock
 import compose.icons.feathericons.Copy
 import compose.icons.feathericons.CornerUpLeft
 import compose.icons.feathericons.Mic
+import compose.icons.feathericons.MoreVertical
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Share2
 import compose.icons.feathericons.Square
@@ -87,6 +91,7 @@ data class VoiceInputUiState(
     val status: Status?,
     val errorMessage: String?,
     val recordButton: RecordButton,
+    val audioCompressionChecked: Boolean,
     val newButtonEnabled: Boolean,
     val shareButtonVisible: Boolean,
     val shareButtonEnabled: Boolean,
@@ -161,6 +166,7 @@ data class VoiceInputUiState(
         fun onErrorMessageShown()
         fun onClickNew()
         fun onClickCorrect()
+        fun onChangeAudioCompression(enabled: Boolean)
         fun onClickLock()
         fun onClickUndoLock()
         fun onClickCancelProcessing()
@@ -245,6 +251,10 @@ private fun VoiceInputScreen(
                     IconButton(onClick = { visibleHistory = true }) {
                         Icon(imageVector = FeatherIcons.Clock, contentDescription = "録音履歴")
                     }
+                    OptionMenu(
+                        audioCompressionChecked = uiState.audioCompressionChecked,
+                        onChangeAudioCompression = { uiState.listener.onChangeAudioCompression(it) },
+                    )
                 },
             )
         },
@@ -311,6 +321,43 @@ private fun VoiceInputScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OptionMenu(
+    audioCompressionChecked: Boolean,
+    onChangeAudioCompression: (Boolean) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(imageVector = FeatherIcons.MoreVertical, contentDescription = "オプション")
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text("音声を圧縮して送信")
+                        Text(
+                            text = "修正と一括認識の通信量を減らします",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                trailingIcon = {
+                    Checkbox(
+                        checked = audioCompressionChecked,
+                        onCheckedChange = null,
+                    )
+                },
+                onClick = { onChangeAudioCompression(!audioCompressionChecked) },
+            )
         }
     }
 }
@@ -703,6 +750,7 @@ private fun createPreviewUiState(
         status = status,
         errorMessage = null,
         recordButton = recordButton,
+        audioCompressionChecked = true,
         newButtonEnabled = idle,
         shareButtonVisible = true,
         shareButtonEnabled = true,
@@ -730,6 +778,7 @@ private fun createPreviewUiState(
             override fun onErrorMessageShown() = Unit
             override fun onClickNew() = Unit
             override fun onClickCorrect() = Unit
+            override fun onChangeAudioCompression(enabled: Boolean) = Unit
             override fun onClickLock() = Unit
             override fun onClickUndoLock() = Unit
             override fun onClickCancelProcessing() = Unit

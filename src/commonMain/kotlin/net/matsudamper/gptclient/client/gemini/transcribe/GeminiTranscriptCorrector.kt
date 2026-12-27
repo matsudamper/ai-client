@@ -13,15 +13,15 @@ import net.matsudamper.gptclient.client.gemini.GeminiRequest
 import net.matsudamper.gptclient.client.gemini.GeminiResponse
 import net.matsudamper.gptclient.client.gemini.transcribe.GeminiHttp.bodyOrThrow
 import net.matsudamper.gptclient.entity.ChatGptModel
-import net.matsudamper.gptclient.voice.VoiceAudioFormat
 
 class GeminiTranscriptCorrector(
     private val apiKey: String,
     private val model: ChatGptModel.Remote.Gemini,
+    private val compressAudio: Boolean,
 ) {
-    suspend fun correct(audioFile: File, transcript: String): String {
+    suspend fun correct(wavFile: File, transcript: String): String {
         return GeminiHttp.createClient().use { client ->
-            GeminiAudioSource.use(client = client, apiKey = apiKey, audioFile = audioFile) { audioSource ->
+            GeminiAudioSource.use(client = client, apiKey = apiKey, wavFile = wavFile, compressAudio = compressAudio) { audioSource ->
                 val request = createRequest(audioSource = audioSource, transcript = transcript)
                 val response = try {
                     client.post("${GeminiHttp.BASE_URL}/v1beta/models/${model.apiModelName}:generateContent") {
@@ -69,14 +69,14 @@ class GeminiTranscriptCorrector(
         return when (this) {
             is GeminiAudioSource.Inline -> GeminiRequest.Part(
                 inlineData = GeminiRequest.InlineData(
-                    mimeType = VoiceAudioFormat.WAV_MIME_TYPE,
+                    mimeType = mimeType,
                     data = base64,
                 ),
             )
 
             is GeminiAudioSource.Uploaded -> GeminiRequest.Part(
                 fileData = GeminiRequest.FileData(
-                    mimeType = VoiceAudioFormat.WAV_MIME_TYPE,
+                    mimeType = mimeType,
                     fileUri = uri,
                 ),
             )

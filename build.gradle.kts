@@ -64,6 +64,7 @@ kotlin {
                 implementation(libs.lifecycleViewmodelNavigation3)
                 implementation(libs.ktorClientCore)
                 implementation(libs.ktorClientCio)
+                implementation(libs.concentus)
                 implementation(libs.kotlinxSerializationJson)
                 implementation(libs.androidxDatastoreCoreOkio)
                 implementation(libs.androidxLifecycleViewModelCompose)
