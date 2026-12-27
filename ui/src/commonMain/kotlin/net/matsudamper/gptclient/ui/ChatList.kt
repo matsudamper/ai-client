@@ -48,6 +48,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import java.io.Serializable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.runningReduce
@@ -133,7 +134,7 @@ public fun ChatList(
                 .padding(innerPadding),
         ) {
             val listState = rememberLazyListState()
-            var lastScrolledMessageCount by rememberSaveable { mutableStateOf<Int?>(null) }
+            var lastScrolledMessageCount by rememberSaveable { mutableStateOf<MessageCount?>(null) }
             ScrollToNewMessageEffect(
                 listState = listState,
                 uiState = uiState,
@@ -157,11 +158,15 @@ public fun ChatList(
                 }
                 itemsIndexed(
                     items = uiState.items,
-                    key = { index, _ ->
-                        when {
-                            loadingIndex == null || index < loadingIndex -> index
-                            index == loadingIndex -> LOADING_ITEM_KEY
-                            else -> index - 1
+                    key = { index, item ->
+                        if (index == loadingIndex) {
+                            LOADING_ITEM_KEY
+                        } else {
+                            val messageIndex = if (loadingIndex != null && index > loadingIndex) index - 1 else index
+                            when (item) {
+                                is ChatListUiState.Message.Agent -> "agent-$messageIndex"
+                                is ChatListUiState.Message.User -> "user-$messageIndex"
+                            }
                         }
                     },
                 ) { _, item ->
@@ -225,6 +230,12 @@ public fun ChatList(
 
 private const val LOADING_ITEM_KEY = "loading"
 
+/** エラー表示が消えると同時に送信内容が追加されると合計は変わらないため、送信者ごとに数える */
+private data class MessageCount(
+    val user: Int,
+    val agent: Int,
+) : Serializable
+
 private data class LoadingItemPosition(
     val index: Int?,
     val size: Int?,
@@ -238,12 +249,15 @@ private val ChatListUiState.Message.isLoading: Boolean
 private fun ScrollToNewMessageEffect(
     listState: LazyListState,
     uiState: ChatListUiState,
-    lastScrolledMessageCount: Int?,
-    onScrolledMessageCountChange: (Int) -> Unit,
+    lastScrolledMessageCount: MessageCount?,
+    onScrolledMessageCountChange: (MessageCount) -> Unit,
 ) {
     // エラー表示だけが会話より先に届くことがあるため、会話が読み込まれるまで待つ
     val messagesLoaded = uiState.items.any { it is ChatListUiState.Message.User }
-    val messageCount = uiState.items.count { !it.isLoading }
+    val messageCount = MessageCount(
+        user = uiState.items.count { it is ChatListUiState.Message.User },
+        agent = uiState.items.count { it is ChatListUiState.Message.Agent && !it.isLoading },
+    )
     var isRevealingMessage by remember { mutableStateOf(false) }
     LaunchedEffect(messagesLoaded, messageCount) {
         if (!messagesLoaded || messageCount == lastScrolledMessageCount) return@LaunchedEffect
