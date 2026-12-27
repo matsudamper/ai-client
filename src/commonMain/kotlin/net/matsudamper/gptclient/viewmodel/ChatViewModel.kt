@@ -416,6 +416,8 @@ class ChatViewModel(
                         .get(chatRoomId = openContext.chatRoomId.value)
                         .first()
                     val builtInProjectId = room.builtInProjectId
+                    val projectId = room.projectId
+                    val project = projectId?.let { appDatabase.projectDao().get(projectId = it.id).first() }
                     viewModelStateFlow.update {
                         it.copy(
                             roomInfo = if (builtInProjectId != null) {
@@ -423,6 +425,12 @@ class ChatViewModel(
                                     room = room,
                                     builtinProjectId = builtInProjectId,
                                     builtinProjectInfo = createBuiltinProjectInfo(builtInProjectId),
+                                )
+                            } else if (projectId != null && project != null) {
+                                ViewModelState.RoomInfo.Project(
+                                    room = room,
+                                    projectId = projectId,
+                                    project = project,
                                 )
                             } else {
                                 ViewModelState.RoomInfo.Normal(room = room)

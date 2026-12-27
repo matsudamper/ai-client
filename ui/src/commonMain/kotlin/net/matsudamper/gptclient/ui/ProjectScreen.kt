@@ -73,6 +73,7 @@ sealed interface ProjectScreenTestTag {
 
 data class ProjectUiState(
     val projectName: String,
+    val menuButtonVisible: Boolean,
     val selectedMedia: List<ChatFooterImage>,
     val systemMessage: SystemMessage,
     val visibleMediaLoading: Boolean,
@@ -220,29 +221,31 @@ fun ProjectScreen(
                     Text(text = uiState.projectName)
                 },
                 actions = {
-                    var visibleMenu by remember { mutableStateOf(false) }
-                    if (visibleMenu) {
-                        DropdownMenu(
-                            expanded = true,
-                            onDismissRequest = { visibleMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text("名前変更")
-                                },
-                                onClick = { visibleChangeNameDialog = true },
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text("削除")
-                                },
-                                onClick = { visibleDeleteDialog = true },
-                            )
+                    if (uiState.menuButtonVisible) {
+                        var visibleMenu by remember { mutableStateOf(false) }
+                        if (visibleMenu) {
+                            DropdownMenu(
+                                expanded = true,
+                                onDismissRequest = { visibleMenu = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text("名前変更")
+                                    },
+                                    onClick = { visibleChangeNameDialog = true },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text("削除")
+                                    },
+                                    onClick = { visibleDeleteDialog = true },
+                                )
+                            }
                         }
-                    }
 
-                    IconButton(onClick = { visibleMenu = !visibleMenu }) {
-                        Icon(imageVector = Icons.Default.MoreVert, contentDescription = null)
+                        IconButton(onClick = { visibleMenu = !visibleMenu }) {
+                            Icon(imageVector = Icons.Default.MoreVert, contentDescription = null)
+                        }
                     }
                 },
             )
@@ -373,9 +376,11 @@ fun ProjectScreen(
                     imageAttachmentBlocked = uiState.imageAttachmentBlocked,
                     addImageButtonEnabled = true,
                     onClickSend = {
-                        if (uiState.listener.send(state.text.toString())) {
+                        val sent = uiState.listener.send(state.text.toString())
+                        if (sent) {
                             state.clearText()
                         }
+                        sent
                     },
                 )
             }
