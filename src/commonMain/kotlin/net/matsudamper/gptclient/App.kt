@@ -105,6 +105,7 @@ fun App(
                                 insertDataAndAddRequestUseCase = createInsertDataAndAddRequestUseCase(),
                                 appDatabase = koin.get(),
                                 localModelRepository = koin.get(),
+                                platformRequest = koin.get(),
                             )
                         }
                         LaunchedEffect(viewModel, providePlatformRequest) {

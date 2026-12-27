@@ -2,6 +2,7 @@ package net.matsudamper.gptclient
 
 interface PlatformRequest {
     suspend fun readImageData(uri: String): ImageData?
+    suspend fun isImageReadable(uri: String): Boolean
     fun openLink(url: String)
 
     /**

@@ -89,11 +89,24 @@ class AddRequestUseCase(
                     return@start Result.IsLastUserChat
                 }
 
+                if (isAnswered(chatRoomId = chatRoomId)) {
+                    appDatabase.chatRoomDao().updateLatestErrorMessage(
+                        chatRoomId = chatRoomId.value,
+                        errorMessage = null,
+                    )
+                    return@start Result.AlreadyAnswered
+                }
+
                 startWork(chatRoomId = chatRoomId)
 
                 Result.Success
             }
         }
+    }
+
+    private suspend fun isAnswered(chatRoomId: ChatRoomId): Boolean {
+        val lastItem = appDatabase.chatDao().getChatRoomLastIndexItem(chatRoomId = chatRoomId.value)
+        return lastItem?.role == Chat.Role.Assistant
     }
 
     private suspend fun isWorkRunning(chatRoomId: ChatRoomId): Boolean {
@@ -144,13 +157,6 @@ class AddRequestUseCase(
 
     suspend fun cancelRequest(chatRoomId: ChatRoomId) {
         withContext(Dispatchers.IO) {
-            // キャンセル自体はエラーとして記録されないため、ここで明示的にメッセージを残し、
-            // チャット側のリトライ導線（ChatErrorMessageRetryComposableInterface）を成立させる
-            appDatabase.chatRoomDao().updateLatestErrorMessage(
-                chatRoomId = chatRoomId.value,
-                errorMessage = "キャンセルしました",
-            )
-
             if (cancelReservation.reserveCancelIfStarting(chatRoomId = chatRoomId)) return@withContext
 
             cancelScheduledWork(chatRoomId = chatRoomId)
@@ -161,6 +167,15 @@ class AddRequestUseCase(
      * キャンセルの完了は待てないため、workerId の解放は Work が終了状態になるまで状態監視に任せる。
      */
     private suspend fun cancelScheduledWork(chatRoomId: ChatRoomId) {
+        if (!isAnswered(chatRoomId = chatRoomId)) {
+            // キャンセル自体はエラーとして記録されないため、ここで明示的にメッセージを残し、
+            // チャット側のリトライ導線（ChatErrorMessageRetryComposableInterface）を成立させる
+            appDatabase.chatRoomDao().updateLatestErrorMessage(
+                chatRoomId = chatRoomId.value,
+                errorMessage = "キャンセルしました",
+            )
+        }
+
         val workerId = appDatabase.chatRoomDao().get(chatRoomId = chatRoomId.value).first().workerId
             ?: return
         workManagerScheduler.cancelWork(workerId)
@@ -264,5 +279,6 @@ class AddRequestUseCase(
         data object IsLastUserChat : Result
         data object ModelNotFoundError : Result
         data object WorkInProgress : Result
+        data object AlreadyAnswered : Result
     }
 }
