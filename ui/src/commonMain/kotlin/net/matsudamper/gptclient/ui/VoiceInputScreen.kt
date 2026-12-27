@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,21 +26,24 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorPosition
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -351,42 +355,56 @@ private fun OptionMenu(audioCompressions: List<VoiceInputUiState.AudioCompressio
         IconButton(onClick = { expanded = true }) {
             Icon(imageVector = FeatherIcons.MoreVertical, contentDescription = "オプション")
         }
-        DropdownMenu(
+        DropdownMenuPopup(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            Text(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                text = "修正と一括認識で送る音声の圧縮",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            for (audioCompression in audioCompressions) {
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(audioCompression.label)
-                            Text(
-                                text = audioCompression.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    leadingIcon = {
-                        RadioButton(
-                            selected = audioCompression.selected,
-                            onClick = null,
-                        )
-                    },
-                    onClick = {
-                        expanded = false
-                        audioCompression.onClick()
-                    },
-                )
+            DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                MenuDefaults.DropdownMenuGroupLabel {
+                    Text("修正と一括認識で送る音声の圧縮")
+                }
+                audioCompressions.forEachIndexed { index, audioCompression ->
+                    OptionMenuItem(
+                        text = audioCompression.label,
+                        supportingText = audioCompression.description,
+                        selected = audioCompression.selected,
+                        index = index,
+                        count = audioCompressions.size,
+                        onClick = {
+                            expanded = false
+                            audioCompression.onClick()
+                        },
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun OptionMenuItem(
+    text: String,
+    supportingText: String?,
+    selected: Boolean,
+    index: Int,
+    count: Int,
+    onClick: () -> Unit,
+) {
+    SelectableDropdownMenuItem(
+        selected = selected,
+        onClick = onClick,
+        text = { Text(text) },
+        shapes = MenuDefaults.itemShape(index = index, count = count),
+        leadingIcon = { Spacer(modifier = Modifier.size(MenuDefaults.LeadingIconSize)) },
+        selectedLeadingIcon = {
+            Icon(
+                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+            )
+        },
+        supportingText = supportingText?.let { { Text(it) } },
+    )
 }
 
 @Composable
@@ -660,20 +678,28 @@ private fun RecordButton(
                 }
             },
         )
-        DropdownMenu(
+        DropdownMenuPopup(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
-            offset = DpOffset(x = 0.dp, y = -RecordMenuSpacing),
+            popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(
+                dropdownMenuAnchorPosition = MenuAnchorPosition.Above,
+                offset = DpOffset(x = 0.dp, y = -RecordMenuSpacing),
+            ),
         ) {
-            for (method in recognitionMethods) {
-                DropdownMenuItem(
-                    text = { Text(method.label) },
-                    leadingIcon = { RadioButton(selected = method.selected, onClick = null) },
-                    onClick = {
-                        menuExpanded = false
-                        method.onClick()
-                    },
-                )
+            DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                recognitionMethods.forEachIndexed { index, method ->
+                    OptionMenuItem(
+                        text = method.label,
+                        supportingText = null,
+                        selected = method.selected,
+                        index = index,
+                        count = recognitionMethods.size,
+                        onClick = {
+                            menuExpanded = false
+                            method.onClick()
+                        },
+                    )
+                }
             }
         }
     }
