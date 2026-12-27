@@ -36,6 +36,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
@@ -364,18 +365,16 @@ private fun OptionMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 2)) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
                 UsageMenuContent(usage = usage)
-            }
-            Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 DropdownMenuItem(
                     onClick = {
                         expanded = false
                         onClickCorrectionModel()
                     },
                     text = { Text("文章の修正に使うモデル") },
-                    shape = MenuDefaults.leadingItemShape,
+                    shape = MenuDefaults.middleItemShape,
                     supportingText = { Text(correctionModelName) },
                 )
                 DropdownMenuItem(
