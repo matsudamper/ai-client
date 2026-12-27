@@ -3,6 +3,7 @@ package net.matsudamper.gptclient.voice
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 class VoiceAudioStorage(private val directory: File) {
@@ -20,12 +21,14 @@ class VoiceAudioStorage(private val directory: File) {
 
     /** 録音のうち [startPcmByte] 以降だけを一時ファイルに取り出して渡す */
     suspend fun <R> useSegment(fileName: String, startPcmByte: Long, block: suspend (File) -> R): R {
-        val segmentFile = withContext(Dispatchers.IO) {
-            resolve("${UUID.randomUUID()}.segment.wav").also { segmentFile ->
+        val segmentFile = resolve("${UUID.randomUUID()}.segment.wav")
+        try {
+            withContext(Dispatchers.IO) {
                 resolve(fileName).inputStream().use { input ->
                     input.skipNBytes(VoiceAudioFormat.WAV_HEADER_BYTES + startPcmByte)
                     WavFileWriter(segmentFile).use { writer ->
                         while (true) {
+                            ensureActive()
                             val pcm = input.readNBytes(VoiceAudioFormat.BYTES_PER_SECOND)
                             if (pcm.isEmpty()) break
                             writer.write(pcm)
@@ -33,8 +36,6 @@ class VoiceAudioStorage(private val directory: File) {
                     }
                 }
             }
-        }
-        try {
             return block(segmentFile)
         } finally {
             segmentFile.delete()
