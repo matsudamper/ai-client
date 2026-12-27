@@ -13,20 +13,16 @@ class DeleteVoiceInputUseCase(
     private val voiceInputDao: VoiceInputDao,
     private val audioStorage: VoiceAudioStorage,
 ) {
+    /** 録音や認識の途中のものは、処理の結果を失わないよう残す */
     suspend fun delete(voiceInput: VoiceInput) {
-        withContext(Dispatchers.IO) { audioStorage.delete(voiceInput.audioFileName) }
-        voiceInputDao.delete(voiceInput.id.value)
+        ProcessingVoiceInputStore.deletionMutex.withLock {
+            if (voiceInput.id == ProcessingVoiceInputStore.processingId.value) return
+            withContext(Dispatchers.IO) { audioStorage.delete(voiceInput.audioFileName) }
+            voiceInputDao.delete(voiceInput.id.value)
+        }
     }
 
-    /** 録音や認識の途中のものは、処理の結果を失わないよう残す */
     suspend fun deleteAllFinished() {
-        voiceInputDao.getAll().first()
-            .forEach { voiceInput ->
-                // 他の項目を削除している間に録音が始まることがあるため、項目ごとに確かめる
-                ProcessingVoiceInputStore.deletionMutex.withLock {
-                    val isProcessing = voiceInput.id == ProcessingVoiceInputStore.processingId.value
-                    if (!isProcessing) delete(voiceInput)
-                }
-            }
+        voiceInputDao.getAll().first().forEach { voiceInput -> delete(voiceInput) }
     }
 }

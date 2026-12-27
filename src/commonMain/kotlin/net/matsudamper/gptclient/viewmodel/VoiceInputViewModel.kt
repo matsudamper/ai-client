@@ -83,6 +83,7 @@ class VoiceInputViewModel(
     private var openRecordJob: Job? = null
     private var processingCancelRequest: CompletableDeferred<Unit>? = null
     private val recordCreationMutex = Mutex()
+    private var leaveCount = 0
     private var lastOpenRequestId: Long? = null
 
     private val listener = object : VoiceInputUiState.Listener {
@@ -302,7 +303,7 @@ class VoiceInputViewModel(
             val existing = viewModelStateFlow.value.current
             val deleted = existing != null && voiceInputDao.get(existing.id.value) == null
             if (deleted) closeCurrentRecord()
-            val record = getOrCreateCurrentRecord()
+            val record = checkNotNull(getOrCreateCurrentRecord())
             ProcessingVoiceInputStore.set(record.id)
             record to (existing == null || deleted)
         }
@@ -374,21 +375,32 @@ class VoiceInputViewModel(
         finishProcessing()
     }
 
-    /** 手入力と録音のどちらから始めても、作られる音声入力が 1 つになるようにする */
-    private suspend fun getOrCreateCurrentRecord(): CurrentRecord = recordCreationMutex.withLock {
-        viewModelStateFlow.value.current ?: createRecord().let { created ->
-            created.copy(lock = created.lock.follow(textFieldState.text.toString()))
-        }.also { created ->
-            viewModelStateFlow.update { it.copy(current = created) }
+    /**
+     * 手入力と録音のどちらから始めても、作られる音声入力が 1 つになるようにする
+     * @return 作成している間に別の音声入力へ移った場合は null
+     */
+    private suspend fun getOrCreateCurrentRecord(): CurrentRecord? {
+        val leaveCountAtStart = leaveCount
+        return recordCreationMutex.withLock {
+            val existing = viewModelStateFlow.value.current
+            if (existing != null) return existing
+            val created = createRecord(text = "")
+            if (leaveCount != leaveCountAtStart) {
+                voiceInputDao.delete(created.id.value)
+                return null
+            }
+            val current = created.copy(lock = created.lock.follow(textFieldState.text.toString()))
+            viewModelStateFlow.update { it.copy(current = current) }
+            current
         }
     }
 
-    private suspend fun createRecord(): CurrentRecord {
+    private suspend fun createRecord(text: String): CurrentRecord {
         val audioFileName = audioStorage.createFileName()
         val id = voiceInputDao.insert(
             VoiceInput(
                 audioFileName = audioFileName,
-                text = "",
+                text = text,
                 summary = null,
                 textBeforeCorrection = null,
                 lockedTextLength = 0,
@@ -522,17 +534,31 @@ class VoiceInputViewModel(
         val model = state.correctionModel
         beginProcessing(Phase.Correcting)
         viewModelScope.launch {
-            val useBillingKey = model.requireBillingKey || model.selectionKey in state.billingKeySelectionKeys
-            val apiKey = if (useBillingKey) settingDataStore.getGeminiBillingKey() else settingDataStore.getGeminiSecretKey()
-            if (apiKey.isBlank()) {
-                finishWithError(if (useBillingKey) "Gemini Billing Key が未設定です" else GEMINI_API_KEY_MISSING_MESSAGE)
-                return@launch
-            }
             runCancellableProcessing {
-                requestCorrection(apiKey = apiKey, model = model, current = current, originalText = originalText)
+                if (!protectFromDeletion(current.id)) return@runCancellableProcessing
+                val useBillingKey = model.requireBillingKey || model.selectionKey in state.billingKeySelectionKeys
+                val apiKey = if (useBillingKey) settingDataStore.getGeminiBillingKey() else settingDataStore.getGeminiSecretKey()
+                if (apiKey.isBlank()) {
+                    val message = if (useBillingKey) "Gemini Billing Key が未設定です" else GEMINI_API_KEY_MISSING_MESSAGE
+                    viewModelStateFlow.update { it.copy(errorMessage = message) }
+                } else {
+                    requestCorrection(apiKey = apiKey, model = model, current = current, originalText = originalText)
+                }
             }
             finishProcessing()
         }
+    }
+
+    /** @return 既に削除されていて、処理を始められない場合は false */
+    private suspend fun protectFromDeletion(id: VoiceInputId): Boolean = ProcessingVoiceInputStore.deletionMutex.withLock {
+        val exists = voiceInputDao.get(id.value) != null
+        if (exists) {
+            ProcessingVoiceInputStore.set(id)
+        } else {
+            closeCurrentRecord()
+            viewModelStateFlow.update { it.copy(confirmedText = "") }
+        }
+        exists
     }
 
     private suspend fun requestCorrection(
@@ -640,7 +666,19 @@ class VoiceInputViewModel(
         }
         viewModelStateFlow.update { it.copy(phase = Phase.Deleting, lastInput = null, errorMessage = null) }
         viewModelScope.launch {
-            audioStorage.truncate(fileName = current.audioFileName, pcmByteCount = lastInput.startPcmByte)
+            if (!protectFromDeletion(current.id)) {
+                finishProcessing()
+                return@launch
+            }
+            try {
+                audioStorage.truncate(fileName = current.audioFileName, pcmByteCount = lastInput.startPcmByte)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showError(prefix = "直前の入力を取消できませんでした", throwable = e)
+                viewModelStateFlow.update { it.copy(phase = Phase.Idle, lastInput = lastInput) }
+                return@launch
+            }
             updateCurrent { it.copy(audioPcmByteCount = lastInput.startPcmByte) }
             viewModelStateFlow.update { it.copy(confirmedText = remainingText) }
             finishProcessing()
@@ -710,7 +748,12 @@ class VoiceInputViewModel(
     /** 音声も文章も無いまま離れたものは、履歴に残さない */
     private fun leaveCurrentRecord() {
         openRecordJob?.cancel()
+        leaveCount++
         val state = viewModelStateFlow.value
+        val unsavedText = textFieldState.text.toString().takeIf { state.current == null && it.isNotBlank() }
+        if (unsavedText != null) {
+            pendingSaves.trySend { createRecord(text = unsavedText) }
+        }
         val isEmpty = state.current?.audioPcmByteCount == 0L && textFieldState.text.isBlank()
         val emptyRecord = state.records.firstOrNull { isEmpty && it.id == state.current?.id }
         if (emptyRecord != null) {

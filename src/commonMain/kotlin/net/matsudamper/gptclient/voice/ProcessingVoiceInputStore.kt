@@ -11,7 +11,7 @@ object ProcessingVoiceInputStore {
     private val _processingId = MutableStateFlow<VoiceInputId?>(null)
     val processingId: StateFlow<VoiceInputId?> = _processingId.asStateFlow()
 
-    /** 録音を始める項目が、同時に履歴から削除されないようにする */
+    /** 録音や修正を始める項目が、同時に履歴から削除されないようにする */
     val deletionMutex = Mutex()
 
     fun set(voiceInputId: VoiceInputId?) {
