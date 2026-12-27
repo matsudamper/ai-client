@@ -37,17 +37,17 @@ internal class VoiceInputUiStateFactory(
                 VoiceInputUiState.RecognitionMethod(
                     label = method.getLabel(),
                     selected = method == state.method,
-                    enabled = idle,
                     onClick = { onSelectMethod(method) },
                 )
             },
+            recognitionMethodMenuEnabled = idle,
             transcript = createTranscript(state),
             status = createStatus(state),
             errorMessage = state.errorMessage,
             recordButton = when (state.phase) {
-                Phase.Idle -> VoiceInputUiState.RecordButton.Start(enabled = true)
-                Phase.Recording -> VoiceInputUiState.RecordButton.Stop(enabled = !state.stopRequested)
-                Phase.Starting, Phase.Finalizing, Phase.Recognizing, Phase.Correcting, Phase.Deleting -> VoiceInputUiState.RecordButton.Start(enabled = false)
+                Phase.Idle -> VoiceInputUiState.RecordButton.Start(text = state.method.getLabel(), enabled = true)
+                Phase.Recording -> VoiceInputUiState.RecordButton.Stop(text = "停止", enabled = !state.stopRequested)
+                Phase.Starting, Phase.Finalizing, Phase.Recognizing, Phase.Correcting, Phase.Deleting -> VoiceInputUiState.RecordButton.Start(text = state.method.getLabel(), enabled = false)
             },
             audioCompressions = VoiceAudioCompression.entries.map { compression ->
                 VoiceInputUiState.AudioCompression(
@@ -134,8 +134,8 @@ internal class VoiceInputUiStateFactory(
     }
 
     private fun VoiceRecognitionMethod.getLabel(): String = when (this) {
-        VoiceRecognitionMethod.REALTIME -> "リアルタイム認識"
-        VoiceRecognitionMethod.BATCH -> "一括認識"
+        VoiceRecognitionMethod.REALTIME -> "リアルタイム"
+        VoiceRecognitionMethod.BATCH -> "一括"
     }
 
     private fun VoiceAudioCompression.getLabel(): String = when (this) {

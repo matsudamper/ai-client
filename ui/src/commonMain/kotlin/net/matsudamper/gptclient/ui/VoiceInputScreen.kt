@@ -4,8 +4,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,7 +30,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,9 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -78,9 +76,11 @@ import compose.icons.feathericons.Square
 import compose.icons.feathericons.Trash2
 import net.matsudamper.gptclient.ui.component.ModelSelectorBar
 import net.matsudamper.gptclient.ui.component.ModelSelectorUiState
+import net.matsudamper.gptclient.ui.component.SplitButton
 
 data class VoiceInputUiState(
     val recognitionMethods: List<RecognitionMethod>,
+    val recognitionMethodMenuEnabled: Boolean,
     val transcript: Transcript,
     val status: Status?,
     val errorMessage: String?,
@@ -101,7 +101,6 @@ data class VoiceInputUiState(
     data class RecognitionMethod(
         val label: String,
         val selected: Boolean,
-        val enabled: Boolean,
         val onClick: () -> Unit,
     )
 
@@ -141,10 +140,11 @@ data class VoiceInputUiState(
     }
 
     sealed interface RecordButton {
+        val text: String
         val enabled: Boolean
 
-        data class Start(override val enabled: Boolean) : RecordButton
-        data class Stop(override val enabled: Boolean) : RecordButton
+        data class Start(override val text: String, override val enabled: Boolean) : RecordButton
+        data class Stop(override val text: String, override val enabled: Boolean) : RecordButton
     }
 
     data class HistoryItem(
@@ -288,31 +288,33 @@ private fun VoiceInputScreen(
                     modifier = Modifier.fillMaxWidth(),
                     uiState = uiState.correctionModelSelector,
                 )
-                RecognitionMethodSelector(
-                    modifier = Modifier.fillMaxWidth(),
-                    methods = uiState.recognitionMethods,
-                )
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 8.dp)
+                        .height(56.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    RecordButton(
+                        modifier = Modifier.weight(1f),
+                        recordButton = uiState.recordButton,
+                        recognitionMethods = uiState.recognitionMethods,
+                        recognitionMethodMenuEnabled = uiState.recognitionMethodMenuEnabled,
+                        onClick = { uiState.listener.onClickRecord() },
+                    )
                     FilledTonalButton(
-                        modifier = Modifier.align(Alignment.CenterStart),
+                        modifier = Modifier.fillMaxHeight(),
                         onClick = { uiState.listener.onClickCorrect() },
                         enabled = uiState.correctButtonEnabled,
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                     ) {
                         Text("修正")
                     }
-                    RecordButton(
-                        modifier = Modifier.align(Alignment.Center),
-                        recordButton = uiState.recordButton,
-                        onClick = { uiState.listener.onClickRecord() },
-                    )
                     Button(
-                        modifier = Modifier.align(Alignment.CenterEnd),
+                        modifier = Modifier.fillMaxHeight(),
                         onClick = { uiState.listener.onClickLock() },
                         enabled = uiState.lockButtonEnabled,
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                     ) {
                         Text("確定")
                     }
@@ -362,26 +364,6 @@ private fun OptionMenu(audioCompressions: List<VoiceInputUiState.AudioCompressio
                         audioCompression.onClick()
                     },
                 )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun RecognitionMethodSelector(
-    methods: List<VoiceInputUiState.RecognitionMethod>,
-    modifier: Modifier = Modifier,
-) {
-    SingleChoiceSegmentedButtonRow(modifier = modifier) {
-        methods.forEachIndexed { index, method ->
-            SegmentedButton(
-                selected = method.selected,
-                onClick = method.onClick,
-                enabled = method.enabled,
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = methods.size),
-            ) {
-                Text(method.label)
             }
         }
     }
@@ -605,23 +587,41 @@ private fun RevertButton(
 @Composable
 private fun RecordButton(
     recordButton: VoiceInputUiState.RecordButton,
+    recognitionMethods: List<VoiceInputUiState.RecognitionMethod>,
+    recognitionMethodMenuEnabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FilledIconButton(
-        modifier = modifier.size(64.dp),
+    SplitButton(
+        modifier = modifier,
         onClick = onClick,
         enabled = recordButton.enabled,
+        menuButtonEnabled = recognitionMethodMenuEnabled,
+        menuButtonContentDescription = "認識方法を選ぶ",
+        menuContent = { closeMenu ->
+            for (method in recognitionMethods) {
+                DropdownMenuItem(
+                    text = { Text(method.label) },
+                    leadingIcon = { RadioButton(selected = method.selected, onClick = null) },
+                    onClick = {
+                        closeMenu()
+                        method.onClick()
+                    },
+                )
+            }
+        },
     ) {
+        val iconModifier = Modifier.padding(end = 8.dp).size(20.dp)
         when (recordButton) {
             is VoiceInputUiState.RecordButton.Start -> {
-                Icon(imageVector = FeatherIcons.Mic, contentDescription = "録音を開始")
+                Icon(modifier = iconModifier, imageVector = FeatherIcons.Mic, contentDescription = "録音を開始")
             }
 
             is VoiceInputUiState.RecordButton.Stop -> {
-                Icon(imageVector = FeatherIcons.Square, contentDescription = "録音を停止")
+                Icon(modifier = iconModifier, imageVector = FeatherIcons.Square, contentDescription = "録音を停止")
             }
         }
+        Text(text = recordButton.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -710,7 +710,7 @@ internal fun VoiceInputScreenRecordingPreviewContent(isDark: Boolean) {
                     unconfirmedText = "資料は今日中に共有して",
                 ),
                 status = VoiceInputUiState.Status(text = "録音中 0:12", progressVisible = false, cancelButtonVisible = false),
-                recordButton = VoiceInputUiState.RecordButton.Stop(enabled = true),
+                recordButton = VoiceInputUiState.RecordButton.Stop(text = "停止", enabled = true),
                 idle = false,
             ),
             onClickMenu = {},
@@ -731,7 +731,7 @@ internal fun VoiceInputScreenEditingPreviewContent(isDark: Boolean, keyboardVisi
                     highlightStartIndex = "おはようございます。明日の打ち合わせは10時からに変更になりました。".length,
                 ),
                 status = null,
-                recordButton = VoiceInputUiState.RecordButton.Start(enabled = true),
+                recordButton = VoiceInputUiState.RecordButton.Start(text = "リアルタイム", enabled = true),
                 idle = true,
             ),
             keyboardVisible = keyboardVisible,
@@ -756,9 +756,10 @@ private fun createPreviewUiState(
 ): VoiceInputUiState {
     return VoiceInputUiState(
         recognitionMethods = listOf(
-            VoiceInputUiState.RecognitionMethod(label = "リアルタイム認識", selected = true, enabled = idle, onClick = {}),
-            VoiceInputUiState.RecognitionMethod(label = "一括認識", selected = false, enabled = idle, onClick = {}),
+            VoiceInputUiState.RecognitionMethod(label = "リアルタイム", selected = true, onClick = {}),
+            VoiceInputUiState.RecognitionMethod(label = "一括", selected = false, onClick = {}),
         ),
+        recognitionMethodMenuEnabled = idle,
         transcript = transcript,
         status = status,
         errorMessage = null,
