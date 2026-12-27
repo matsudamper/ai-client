@@ -25,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -37,6 +36,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -91,7 +91,7 @@ data class VoiceInputUiState(
     val status: Status?,
     val errorMessage: String?,
     val recordButton: RecordButton,
-    val audioCompressionChecked: Boolean,
+    val audioCompressions: List<AudioCompression>,
     val newButtonEnabled: Boolean,
     val shareButtonVisible: Boolean,
     val shareButtonEnabled: Boolean,
@@ -108,6 +108,13 @@ data class VoiceInputUiState(
         val label: String,
         val selected: Boolean,
         val enabled: Boolean,
+        val onClick: () -> Unit,
+    )
+
+    data class AudioCompression(
+        val label: String,
+        val description: String,
+        val selected: Boolean,
         val onClick: () -> Unit,
     )
 
@@ -166,7 +173,6 @@ data class VoiceInputUiState(
         fun onErrorMessageShown()
         fun onClickNew()
         fun onClickCorrect()
-        fun onChangeAudioCompression(enabled: Boolean)
         fun onClickLock()
         fun onClickUndoLock()
         fun onClickCancelProcessing()
@@ -251,10 +257,7 @@ private fun VoiceInputScreen(
                     IconButton(onClick = { visibleHistory = true }) {
                         Icon(imageVector = FeatherIcons.Clock, contentDescription = "録音履歴")
                     }
-                    OptionMenu(
-                        audioCompressionChecked = uiState.audioCompressionChecked,
-                        onChangeAudioCompression = { uiState.listener.onChangeAudioCompression(it) },
-                    )
+                    OptionMenu(audioCompressions = uiState.audioCompressions)
                 },
             )
         },
@@ -326,10 +329,7 @@ private fun VoiceInputScreen(
 }
 
 @Composable
-private fun OptionMenu(
-    audioCompressionChecked: Boolean,
-    onChangeAudioCompression: (Boolean) -> Unit,
-) {
+private fun OptionMenu(audioCompressions: List<VoiceInputUiState.AudioCompression>) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
@@ -339,25 +339,36 @@ private fun OptionMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            DropdownMenuItem(
-                text = {
-                    Column {
-                        Text("音声を圧縮して送信")
-                        Text(
-                            text = "修正と一括認識の通信量を減らします",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                trailingIcon = {
-                    Checkbox(
-                        checked = audioCompressionChecked,
-                        onCheckedChange = null,
-                    )
-                },
-                onClick = { onChangeAudioCompression(!audioCompressionChecked) },
+            Text(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                text = "修正と一括認識で送る音声の圧縮",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            for (audioCompression in audioCompressions) {
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(audioCompression.label)
+                            Text(
+                                text = audioCompression.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    leadingIcon = {
+                        RadioButton(
+                            selected = audioCompression.selected,
+                            onClick = null,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        audioCompression.onClick()
+                    },
+                )
+            }
         }
     }
 }
@@ -750,7 +761,7 @@ private fun createPreviewUiState(
         status = status,
         errorMessage = null,
         recordButton = recordButton,
-        audioCompressionChecked = true,
+        audioCompressions = listOf(),
         newButtonEnabled = idle,
         shareButtonVisible = true,
         shareButtonEnabled = true,
@@ -778,7 +789,6 @@ private fun createPreviewUiState(
             override fun onErrorMessageShown() = Unit
             override fun onClickNew() = Unit
             override fun onClickCorrect() = Unit
-            override fun onChangeAudioCompression(enabled: Boolean) = Unit
             override fun onClickLock() = Unit
             override fun onClickUndoLock() = Unit
             override fun onClickCancelProcessing() = Unit

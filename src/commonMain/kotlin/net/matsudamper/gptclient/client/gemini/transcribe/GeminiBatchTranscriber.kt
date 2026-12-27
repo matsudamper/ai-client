@@ -7,14 +7,15 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import net.matsudamper.gptclient.client.gemini.transcribe.GeminiHttp.bodyOrThrow
+import net.matsudamper.gptclient.voice.VoiceAudioEncoder
 
 class GeminiBatchTranscriber(
     private val apiKey: String,
-    private val compressAudio: Boolean,
+    private val audioEncoder: VoiceAudioEncoder?,
 ) {
     suspend fun transcribe(wavFile: File): String {
         return GeminiHttp.createClient().use { client ->
-            GeminiAudioSource.use(client = client, apiKey = apiKey, wavFile = wavFile, compressAudio = compressAudio) { audioSource ->
+            GeminiAudioSource.use(client = client, apiKey = apiKey, wavFile = wavFile, audioEncoder = audioEncoder) { audioSource ->
                 val request = GeminiInteractionRequest(
                     model = MODEL_NAME,
                     input = listOf(audioSource.toInput()),

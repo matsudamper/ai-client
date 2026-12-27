@@ -11,9 +11,10 @@ import io.github.jaredmdobson.concentus.OpusApplication
 import io.github.jaredmdobson.concentus.OpusEncoder
 import io.github.jaredmdobson.concentus.OpusSignal
 
-/** 録音した WAV を、通信量を減らすために Ogg Opus へ変換する (RFC 7845) */
-object OggOpusEncoder {
-    const val MIME_TYPE = "audio/ogg"
+/** 音質を少し落として小さく圧縮する (RFC 7845) */
+object OggOpusEncoder : VoiceAudioEncoder {
+    override val mimeType: String = "audio/ogg"
+    override val fileExtension: String = ".ogg"
 
     private const val BITRATE = 24000
     private const val COMPLEXITY = 5
@@ -25,7 +26,7 @@ object OggOpusEncoder {
     private const val GRANULE_PER_SAMPLE = 48000 / VoiceAudioFormat.SAMPLE_RATE
     private const val STREAM_SERIAL_NUMBER = 1
 
-    suspend fun encode(wavFile: File, outputFile: File) {
+    override suspend fun encode(wavFile: File, outputFile: File) {
         withContext(Dispatchers.IO) {
             val encoder = OpusEncoder(
                 VoiceAudioFormat.SAMPLE_RATE,

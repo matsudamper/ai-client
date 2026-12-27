@@ -77,9 +77,9 @@ class SettingDataStore(
 
     suspend fun getVoiceRecognitionMethod(): VoiceRecognitionMethod = store.data.first().voiceRecognitionMethod
 
-    suspend fun setVoiceAudioCompressionEnabled(enabled: Boolean) {
-        store.updateData { it.copy(voiceAudioCompressionEnabled = enabled) }
+    suspend fun setVoiceAudioCompression(compression: VoiceAudioCompression) {
+        store.updateData { it.copy(voiceAudioCompression = compression) }
     }
 
-    fun getVoiceAudioCompressionEnabledFlow(): Flow<Boolean> = store.data.map { it.voiceAudioCompressionEnabled }
+    fun getVoiceAudioCompressionFlow(): Flow<VoiceAudioCompression> = store.data.map { it.voiceAudioCompression }
 }

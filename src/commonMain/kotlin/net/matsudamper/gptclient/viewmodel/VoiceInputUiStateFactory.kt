@@ -3,6 +3,7 @@ package net.matsudamper.gptclient.viewmodel
 import androidx.compose.foundation.text.input.TextFieldState
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import net.matsudamper.gptclient.datastore.VoiceAudioCompression
 import net.matsudamper.gptclient.datastore.VoiceRecognitionMethod
 import net.matsudamper.gptclient.entity.ChatGptModel
 import net.matsudamper.gptclient.room.entity.VoiceInput
@@ -15,6 +16,7 @@ internal class VoiceInputUiStateFactory(
     private val listener: VoiceInputUiState.Listener,
     private val shareTextSupported: Boolean,
     private val onSelectMethod: (VoiceRecognitionMethod) -> Unit,
+    private val onSelectAudioCompression: (VoiceAudioCompression) -> Unit,
     private val onSelectModel: (ChatGptModel.Remote.Gemini) -> Unit,
     private val onChangeBillingKey: (selectionKey: String, enabled: Boolean) -> Unit,
     private val onOpenRecord: (VoiceInput) -> Unit,
@@ -47,7 +49,14 @@ internal class VoiceInputUiStateFactory(
                 Phase.Recording -> VoiceInputUiState.RecordButton.Stop(enabled = !state.stopRequested)
                 Phase.Starting, Phase.Finalizing, Phase.Recognizing, Phase.Correcting, Phase.Deleting -> VoiceInputUiState.RecordButton.Start(enabled = false)
             },
-            audioCompressionChecked = state.audioCompressionEnabled,
+            audioCompressions = VoiceAudioCompression.entries.map { compression ->
+                VoiceInputUiState.AudioCompression(
+                    label = compression.getLabel(),
+                    description = compression.getDescription(),
+                    selected = compression == state.audioCompression,
+                    onClick = { onSelectAudioCompression(compression) },
+                )
+            },
             newButtonEnabled = idle && current != null,
             shareButtonVisible = shareTextSupported,
             shareButtonEnabled = !displayedTextBlank,
@@ -126,6 +135,18 @@ internal class VoiceInputUiStateFactory(
     private fun VoiceRecognitionMethod.getLabel(): String = when (this) {
         VoiceRecognitionMethod.REALTIME -> "リアルタイム認識"
         VoiceRecognitionMethod.BATCH -> "一括認識"
+    }
+
+    private fun VoiceAudioCompression.getLabel(): String = when (this) {
+        VoiceAudioCompression.OPUS -> "Opus"
+        VoiceAudioCompression.FLAC -> "FLAC"
+        VoiceAudioCompression.NONE -> "圧縮しない"
+    }
+
+    private fun VoiceAudioCompression.getDescription(): String = when (this) {
+        VoiceAudioCompression.OPUS -> "容量は約10分の1。音質は少し下がる"
+        VoiceAudioCompression.FLAC -> "容量は約3分の2。音質は変わらない"
+        VoiceAudioCompression.NONE -> "録音したままの容量と音質"
     }
 
     private fun formatTime(millis: Long): String {

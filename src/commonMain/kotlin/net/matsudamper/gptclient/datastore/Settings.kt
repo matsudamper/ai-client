@@ -15,7 +15,7 @@ data class Settings(
     @ProtoNumber(6) val projectLastUsedAt: Map<String, Long> = emptyMap(),
     @ProtoNumber(7) val projectModelPreferences: Map<String, ProjectModelPreference> = emptyMap(),
     @ProtoNumber(8) val voiceRecognitionMethod: VoiceRecognitionMethod = VoiceRecognitionMethod.REALTIME,
-    @ProtoNumber(9) val voiceAudioCompressionEnabled: Boolean = true,
+    @ProtoNumber(10) val voiceAudioCompression: VoiceAudioCompression = VoiceAudioCompression.OPUS,
 )
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -36,4 +36,11 @@ enum class ThemeMode {
 enum class VoiceRecognitionMethod {
     REALTIME,
     BATCH,
+}
+
+@Serializable
+enum class VoiceAudioCompression {
+    OPUS,
+    FLAC,
+    NONE,
 }

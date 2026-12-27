@@ -35,6 +35,7 @@ import net.matsudamper.gptclient.client.gemini.transcribe.GeminiTranscriptCorrec
 import net.matsudamper.gptclient.client.gemini.transcribe.GeminiVoiceException
 import net.matsudamper.gptclient.datastore.ProjectModelPreference
 import net.matsudamper.gptclient.datastore.SettingDataStore
+import net.matsudamper.gptclient.datastore.VoiceAudioCompression
 import net.matsudamper.gptclient.datastore.VoiceRecognitionMethod
 import net.matsudamper.gptclient.entity.ChatGptModel
 import net.matsudamper.gptclient.entity.VoiceInput
@@ -50,7 +51,10 @@ import net.matsudamper.gptclient.usecase.TranscriptJoiner
 import net.matsudamper.gptclient.util.EventSender
 import net.matsudamper.gptclient.util.Log
 import net.matsudamper.gptclient.util.toDetailMessage
+import net.matsudamper.gptclient.voice.FlacEncoder
+import net.matsudamper.gptclient.voice.OggOpusEncoder
 import net.matsudamper.gptclient.voice.ProcessingVoiceInputStore
+import net.matsudamper.gptclient.voice.VoiceAudioEncoder
 import net.matsudamper.gptclient.voice.VoiceAudioFormat
 import net.matsudamper.gptclient.voice.VoiceAudioRecorder
 import net.matsudamper.gptclient.voice.VoiceAudioStorage
@@ -107,10 +111,6 @@ class VoiceInputViewModel(
             correct()
         }
 
-        override fun onChangeAudioCompression(enabled: Boolean) {
-            viewModelScope.launch { settingDataStore.setVoiceAudioCompressionEnabled(enabled) }
-        }
-
         override fun onClickLock() {
             lock()
         }
@@ -156,6 +156,9 @@ class VoiceInputViewModel(
         listener = listener,
         shareTextSupported = shareTextSupported,
         onSelectMethod = { method -> selectMethod(method) },
+        onSelectAudioCompression = { compression ->
+            viewModelScope.launch { settingDataStore.setVoiceAudioCompression(compression) }
+        },
         onSelectModel = { model ->
             viewModelStateFlow.update { it.copy(correctionModel = model) }
             saveCorrectionModelPreference()
@@ -213,8 +216,8 @@ class VoiceInputViewModel(
             }
         }
         viewModelScope.launch {
-            settingDataStore.getVoiceAudioCompressionEnabledFlow().collectLatest { enabled ->
-                viewModelStateFlow.update { it.copy(audioCompressionEnabled = enabled) }
+            settingDataStore.getVoiceAudioCompressionFlow().collectLatest { compression ->
+                viewModelStateFlow.update { it.copy(audioCompression = compression) }
             }
         }
         viewModelScope.launch {
@@ -483,7 +486,7 @@ class VoiceInputViewModel(
             val text = audioStorage.useSegment(fileName = audioFileName, startPcmByte = startPcmByte) { segmentFile ->
                 GeminiBatchTranscriber(
                     apiKey = apiKey,
-                    compressAudio = viewModelStateFlow.value.audioCompressionEnabled,
+                    audioEncoder = getAudioEncoder(),
                 ).transcribe(segmentFile)
             }
             currentCoroutineContext().ensureActive()
@@ -545,7 +548,7 @@ class VoiceInputViewModel(
                 GeminiTranscriptCorrector(
                     apiKey = apiKey,
                     model = model,
-                    compressAudio = viewModelStateFlow.value.audioCompressionEnabled,
+                    audioEncoder = getAudioEncoder(),
                 ).correct(
                     wavFile = segmentFile,
                     transcript = targetText.trim(),
@@ -764,6 +767,13 @@ class VoiceInputViewModel(
         }
     }
 
+    /** @return 圧縮しない場合は null */
+    private fun getAudioEncoder(): VoiceAudioEncoder? = when (viewModelStateFlow.value.audioCompression) {
+        VoiceAudioCompression.OPUS -> OggOpusEncoder
+        VoiceAudioCompression.FLAC -> FlacEncoder
+        VoiceAudioCompression.NONE -> null
+    }
+
     private suspend fun getRecognitionApiKeyOrNull(): String? {
         return settingDataStore.getGeminiSecretKey().takeIf { it.isNotBlank() }
             ?: settingDataStore.getGeminiBillingKey().takeIf { it.isNotBlank() }
@@ -812,7 +822,7 @@ class VoiceInputViewModel(
         val lastInput: LastVoiceInput? = null,
         val lockBeforeLast: VoiceInputLock? = null,
         val editableTextBlank: Boolean = true,
-        val audioCompressionEnabled: Boolean = true,
+        val audioCompression: VoiceAudioCompression = VoiceAudioCompression.OPUS,
         val stopRequested: Boolean = false,
         val recordingDurationMillis: Long = 0,
         val errorMessage: String? = null,

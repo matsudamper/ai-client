@@ -23,7 +23,7 @@ import io.ktor.util.cio.readChannel
 import io.ktor.utils.io.ByteReadChannel
 import net.matsudamper.gptclient.client.gemini.transcribe.GeminiHttp.bodyOrThrow
 import net.matsudamper.gptclient.util.Log
-import net.matsudamper.gptclient.voice.OggOpusEncoder
+import net.matsudamper.gptclient.voice.VoiceAudioEncoder
 import net.matsudamper.gptclient.voice.VoiceAudioFormat
 
 /** リクエスト全体で 20MB の上限があるため、大きい音声は Files API を経由して渡す */
@@ -44,10 +44,10 @@ internal sealed interface GeminiAudioSource {
             client: HttpClient,
             apiKey: String,
             wavFile: File,
-            compressAudio: Boolean,
+            audioEncoder: VoiceAudioEncoder?,
             block: suspend (GeminiAudioSource) -> R,
         ): R {
-            if (!compressAudio) {
+            if (audioEncoder == null) {
                 return send(
                     client = client,
                     apiKey = apiKey,
@@ -56,14 +56,14 @@ internal sealed interface GeminiAudioSource {
                     block = block,
                 )
             }
-            val compressedFile = File.createTempFile("voice_input", ".ogg", wavFile.parentFile)
+            val compressedFile = File.createTempFile("voice_input", audioEncoder.fileExtension, wavFile.parentFile)
             try {
-                OggOpusEncoder.encode(wavFile = wavFile, outputFile = compressedFile)
+                audioEncoder.encode(wavFile = wavFile, outputFile = compressedFile)
                 return send(
                     client = client,
                     apiKey = apiKey,
                     audioFile = compressedFile,
-                    mimeType = OggOpusEncoder.MIME_TYPE,
+                    mimeType = audioEncoder.mimeType,
                     block = block,
                 )
             } finally {

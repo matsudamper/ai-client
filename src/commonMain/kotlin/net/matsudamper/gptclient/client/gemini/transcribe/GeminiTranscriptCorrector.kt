@@ -13,15 +13,16 @@ import net.matsudamper.gptclient.client.gemini.GeminiRequest
 import net.matsudamper.gptclient.client.gemini.GeminiResponse
 import net.matsudamper.gptclient.client.gemini.transcribe.GeminiHttp.bodyOrThrow
 import net.matsudamper.gptclient.entity.ChatGptModel
+import net.matsudamper.gptclient.voice.VoiceAudioEncoder
 
 class GeminiTranscriptCorrector(
     private val apiKey: String,
     private val model: ChatGptModel.Remote.Gemini,
-    private val compressAudio: Boolean,
+    private val audioEncoder: VoiceAudioEncoder?,
 ) {
     suspend fun correct(wavFile: File, transcript: String): String {
         return GeminiHttp.createClient().use { client ->
-            GeminiAudioSource.use(client = client, apiKey = apiKey, wavFile = wavFile, compressAudio = compressAudio) { audioSource ->
+            GeminiAudioSource.use(client = client, apiKey = apiKey, wavFile = wavFile, audioEncoder = audioEncoder) { audioSource ->
                 val request = createRequest(audioSource = audioSource, transcript = transcript)
                 val response = try {
                     client.post("${GeminiHttp.BASE_URL}/v1beta/models/${model.apiModelName}:generateContent") {
