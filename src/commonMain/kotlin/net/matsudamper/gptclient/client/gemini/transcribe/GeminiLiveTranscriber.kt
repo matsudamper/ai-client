@@ -24,6 +24,7 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
+import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readBytes
 import net.matsudamper.gptclient.util.toDetailMessage
@@ -124,7 +125,8 @@ class GeminiLiveTranscriber(
                     is Received.Message -> received.message
                     Received.Settled -> break
                     Received.Closed -> {
-                        if (audioStreamEnded.isCompleted) break
+                        val receivedAllResults = finalReceivedAfterEnd && interimText.isEmpty()
+                        if (receivedAllResults || (audioStreamEnded.isCompleted && isClosedNormally())) break
                         throw createClosedException()
                     }
                 }
@@ -183,6 +185,11 @@ class GeminiLiveTranscriber(
         if (completed == null) {
             throw GeminiVoiceException("リアルタイム認識の開始がタイムアウトしました")
         }
+    }
+
+    private suspend fun DefaultClientWebSocketSession.isClosedNormally(): Boolean {
+        val reason = withTimeoutOrNull(CLOSE_REASON_TIMEOUT) { closeReason.await() }
+        return reason?.knownReason == CloseReason.Codes.NORMAL
     }
 
     private suspend fun DefaultClientWebSocketSession.createClosedException(): GeminiVoiceException {
