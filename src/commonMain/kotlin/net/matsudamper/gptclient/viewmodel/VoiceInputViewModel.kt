@@ -56,6 +56,7 @@ class VoiceInputViewModel(
     private val settingDataStore: SettingDataStore,
     private val audioStorage: VoiceAudioStorage,
     private val audioRecorder: VoiceAudioRecorder,
+    shareTextSupported: Boolean,
 ) : ViewModel() {
     private val eventSender = EventSender<Event>()
     val eventHandler = eventSender.asHandler()
@@ -102,6 +103,13 @@ class VoiceInputViewModel(
             deleteLastInput()
         }
 
+        override fun onClickShare() {
+            val text = getDisplayedText()
+            viewModelScope.launch {
+                eventSender.send { event -> event.providePlatformRequest().shareText(text) }
+            }
+        }
+
         override fun onClickCopy() {
             val text = getDisplayedText()
             viewModelScope.launch {
@@ -118,6 +126,7 @@ class VoiceInputViewModel(
     private val uiStateFactory = VoiceInputUiStateFactory(
         textFieldState = textFieldState,
         listener = listener,
+        shareTextSupported = shareTextSupported,
         onSelectMethod = { method -> selectMethod(method) },
         onSelectModel = { model ->
             viewModelStateFlow.update { it.copy(correctionModel = model) }

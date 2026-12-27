@@ -212,6 +212,7 @@ fun App(
                                 settingDataStore = koin.get(),
                                 audioStorage = koin.get(),
                                 audioRecorder = koin.get(),
+                                shareTextSupported = koin.get<PlatformRequest>().isShareTextSupported,
                             )
                         }
                         LaunchedEffect(viewModel, navigator) {

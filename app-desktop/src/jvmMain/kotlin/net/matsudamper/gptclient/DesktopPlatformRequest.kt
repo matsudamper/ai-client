@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class DesktopPlatformRequest : PlatformRequest {
+    override val isShareTextSupported: Boolean = false
+
     override suspend fun readImageData(uri: String): PlatformRequest.ImageData? {
         return withContext(Dispatchers.IO) {
             runCatching {
@@ -52,6 +54,8 @@ class DesktopPlatformRequest : PlatformRequest {
         val selection = StringSelection(text)
         Toolkit.getDefaultToolkit().systemClipboard.setContents(selection, selection)
     }
+
+    override fun shareText(text: String) = Unit
 
     override suspend fun prepareImage(
         uri: String,

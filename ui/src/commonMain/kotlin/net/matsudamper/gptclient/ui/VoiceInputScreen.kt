@@ -67,6 +67,7 @@ import compose.icons.feathericons.Copy
 import compose.icons.feathericons.CornerUpLeft
 import compose.icons.feathericons.Mic
 import compose.icons.feathericons.Plus
+import compose.icons.feathericons.Share2
 import compose.icons.feathericons.Square
 import compose.icons.feathericons.Trash2
 import net.matsudamper.gptclient.ui.component.ModelSelectorBar
@@ -79,6 +80,8 @@ data class VoiceInputUiState(
     val errorMessage: String?,
     val recordButton: RecordButton,
     val newButtonEnabled: Boolean,
+    val shareButtonVisible: Boolean,
+    val shareButtonEnabled: Boolean,
     val copyButtonEnabled: Boolean,
     /** null の間はボタンを表示しない */
     val revertButton: RevertButton?,
@@ -136,6 +139,7 @@ data class VoiceInputUiState(
         fun onClickCorrect()
         fun onClickUndo()
         fun onClickDeleteLastInput()
+        fun onClickShare()
         fun onClickCopy()
     }
 }
@@ -384,6 +388,14 @@ private fun TextActions(
 
             null -> Unit
         }
+        if (uiState.shareButtonVisible) {
+            IconButton(
+                onClick = { uiState.listener.onClickShare() },
+                enabled = uiState.shareButtonEnabled,
+            ) {
+                Icon(imageVector = FeatherIcons.Share2, contentDescription = "共有")
+            }
+        }
         IconButton(
             onClick = { uiState.listener.onClickCopy() },
             enabled = uiState.copyButtonEnabled,
@@ -557,6 +569,8 @@ private fun createPreviewUiState(
         errorMessage = null,
         recordButton = recordButton,
         newButtonEnabled = idle,
+        shareButtonVisible = true,
+        shareButtonEnabled = true,
         copyButtonEnabled = true,
         revertButton = if (idle) VoiceInputUiState.RevertButton.DeleteLastInput else null,
         correctButtonEnabled = idle,
@@ -581,6 +595,7 @@ private fun createPreviewUiState(
             override fun onClickCorrect() = Unit
             override fun onClickUndo() = Unit
             override fun onClickDeleteLastInput() = Unit
+            override fun onClickShare() = Unit
             override fun onClickCopy() = Unit
         },
     )

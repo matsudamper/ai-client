@@ -13,6 +13,7 @@ import net.matsudamper.gptclient.viewmodel.VoiceInputViewModel.ViewModelState
 internal class VoiceInputUiStateFactory(
     private val textFieldState: TextFieldState,
     private val listener: VoiceInputUiState.Listener,
+    private val shareTextSupported: Boolean,
     private val onSelectMethod: (VoiceRecognitionMethod) -> Unit,
     private val onSelectModel: (ChatGptModel.Remote.Gemini) -> Unit,
     private val onChangeBillingKey: (selectionKey: String, enabled: Boolean) -> Unit,
@@ -46,6 +47,8 @@ internal class VoiceInputUiStateFactory(
                 Phase.Starting, Phase.Recognizing, Phase.Correcting, Phase.Deleting -> VoiceInputUiState.RecordButton.Start(enabled = false)
             },
             newButtonEnabled = idle && current != null,
+            shareButtonVisible = shareTextSupported,
+            shareButtonEnabled = !displayedTextBlank,
             copyButtonEnabled = !displayedTextBlank,
             revertButton = when {
                 !idle -> null
