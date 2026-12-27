@@ -226,6 +226,7 @@ public fun ChatList(
 private const val LOADING_ITEM_KEY = "loading"
 
 private data class LoadingItemPosition(
+    val index: Int?,
     val size: Int?,
     val isListAtEnd: Boolean,
 )
@@ -289,16 +290,19 @@ private fun ScrollToNewMessageEffect(
                 }
             }
         }
-
+    }
+    LaunchedEffect(messagesLoaded, messageCount) {
         // ローディングは表示後に経過時間などが加わって高さが増える
         snapshotFlow {
+            val loadingItem = listState.layoutInfo.visibleItemsInfo.lastOrNull { it.key == LOADING_ITEM_KEY }
             LoadingItemPosition(
-                size = listState.layoutInfo.visibleItemsInfo.lastOrNull { it.key == LOADING_ITEM_KEY }?.size,
+                index = loadingItem?.index,
+                size = loadingItem?.size,
                 isListAtEnd = !listState.canScrollForward,
             )
         }.runningReduce { previous, current ->
-            if (previous.isListAtEnd && previous.size != null && current.size != null && previous.size != current.size) {
-                listState.animateScrollToRevealItem(lastItemIndex)
+            if (previous.isListAtEnd && previous.size != null && current.index != null && previous.size != current.size) {
+                listState.animateScrollToRevealItem(current.index)
             }
             current
         }.collect()
