@@ -1,8 +1,6 @@
 package net.matsudamper.gptclient.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +42,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -656,42 +655,44 @@ private fun VoiceInputHistory(
             }
         }
         items(items) { item ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        if (item.selected) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
-                    )
-                    .clickable(enabled = item.openEnabled) {
-                        item.listener.onClick()
-                        onOpened()
-                    }
-                    .padding(start = 24.dp, end = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Surface(
+                color = if (item.selected) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                enabled = item.openEnabled,
+                onClick = {
+                    item.listener.onClick()
+                    onOpened()
+                },
             ) {
-                Column(
-                    modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 24.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = item.text,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        text = item.createdAtText,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
-                IconButton(
-                    onClick = { deletingItem = item },
-                    enabled = item.deleteButtonEnabled,
-                ) {
-                    Icon(imageVector = FeatherIcons.Trash2, contentDescription = "録音を削除")
+                    Column(
+                        modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+                    ) {
+                        Text(
+                            text = item.text,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            text = item.createdAtText,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    IconButton(
+                        onClick = { deletingItem = item },
+                        enabled = item.deleteButtonEnabled,
+                    ) {
+                        Icon(imageVector = FeatherIcons.Trash2, contentDescription = "録音を削除")
+                    }
                 }
             }
         }
