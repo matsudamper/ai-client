@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -366,6 +367,18 @@ private fun TextActions(
     uiState: VoiceInputUiState,
     modifier: Modifier = Modifier,
 ) {
+    var visibleDeleteLastInputDialog by remember { mutableStateOf(false) }
+    if (visibleDeleteLastInputDialog) {
+        DeleteConfirmDialog(
+            title = "直前の入力を取消しますか？",
+            text = "直前に追加した文章と音声を削除します。元に戻せません。",
+            onConfirm = {
+                visibleDeleteLastInputDialog = false
+                uiState.listener.onClickDeleteLastInput()
+            },
+            onDismiss = { visibleDeleteLastInputDialog = false },
+        )
+    }
     Row(
         modifier = modifier.height(48.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -394,7 +407,7 @@ private fun TextActions(
             VoiceInputUiState.RevertButton.DeleteLastInput -> {
                 RevertButton(
                     text = "直前の入力を取消",
-                    onClick = { uiState.listener.onClickDeleteLastInput() },
+                    onClick = { visibleDeleteLastInputDialog = true },
                 )
             }
 
@@ -415,6 +428,36 @@ private fun TextActions(
             Icon(imageVector = FeatherIcons.Copy, contentDescription = "コピー")
         }
     }
+}
+
+@Composable
+private fun DeleteConfirmDialog(
+    title: String,
+    text: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("削除する")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("キャンセル")
+            }
+        },
+        title = { Text(title) },
+        text = {
+            Text(
+                text = text,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+    )
 }
 
 @Composable
@@ -470,6 +513,19 @@ private fun VoiceInputHistory(
     onOpened: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var deletingItem by remember { mutableStateOf<VoiceInputUiState.HistoryItem?>(null) }
+    val currentDeletingItem = deletingItem
+    if (currentDeletingItem != null) {
+        DeleteConfirmDialog(
+            title = "音声入力を削除しますか？",
+            text = currentDeletingItem.text,
+            onConfirm = {
+                deletingItem = null
+                currentDeletingItem.listener.onClickDelete()
+            },
+            onDismiss = { deletingItem = null },
+        )
+    }
     LazyColumn(modifier = modifier.fillMaxWidth()) {
         if (items.isEmpty()) {
             item {
@@ -512,7 +568,7 @@ private fun VoiceInputHistory(
                     )
                 }
                 IconButton(
-                    onClick = { item.listener.onClickDelete() },
+                    onClick = { deletingItem = item },
                     enabled = item.deleteButtonEnabled,
                 ) {
                     Icon(imageVector = FeatherIcons.Trash2, contentDescription = "録音を削除")
