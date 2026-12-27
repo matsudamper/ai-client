@@ -16,7 +16,7 @@ class VoiceAudioStorage(private val directory: File) {
 
     /** @return 音声が無い場合は 0 */
     fun getPcmByteCount(fileName: String): Long {
-        return (resolve(fileName).length() - VoiceAudioFormat.WAV_HEADER_BYTES).coerceAtLeast(0)
+        return VoiceAudioFormat.getPcmByteCount(resolve(fileName))
     }
 
     /** 録音のうち [startPcmByte] 以降だけを一時ファイルに取り出して渡す */

@@ -2,6 +2,7 @@ package net.matsudamper.gptclient.voice
 
 import java.io.Closeable
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -13,11 +14,16 @@ import java.nio.ByteOrder
 class WavFileWriter(file: File) : Closeable {
     private val output = RandomAccessFile(file, "rw")
 
-    var pcmByteCount: Long = getFrameAlignedPcmByteCount(file)
+    var pcmByteCount: Long = VoiceAudioFormat.getPcmByteCount(file)
         private set
 
     init {
-        output.write(createHeader(pcmByteCount = pcmByteCount))
+        try {
+            output.write(createHeader(pcmByteCount = pcmByteCount))
+        } catch (e: IOException) {
+            output.close()
+            throw e
+        }
     }
 
     fun write(pcm: ByteArray) {
@@ -38,11 +44,6 @@ class WavFileWriter(file: File) : Closeable {
 
     override fun close() {
         output.close()
-    }
-
-    private fun getFrameAlignedPcmByteCount(file: File): Long {
-        val existingByteCount = (file.length() - VoiceAudioFormat.WAV_HEADER_BYTES).coerceAtLeast(0)
-        return existingByteCount - existingByteCount % VoiceAudioFormat.BYTES_PER_FRAME
     }
 
     private fun createHeader(pcmByteCount: Long): ByteArray {
