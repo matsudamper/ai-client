@@ -1,4 +1,4 @@
-package net.matsudamper.gptclient.voice
+package net.matsudamper.gptclient.usecase
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

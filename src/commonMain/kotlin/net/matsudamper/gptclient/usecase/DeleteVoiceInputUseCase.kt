@@ -6,7 +6,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import net.matsudamper.gptclient.room.dao.VoiceInputDao
 import net.matsudamper.gptclient.room.entity.VoiceInput
-import net.matsudamper.gptclient.voice.ProcessingVoiceInputStore
 import net.matsudamper.gptclient.voice.VoiceAudioStorage
 
 class DeleteVoiceInputUseCase(

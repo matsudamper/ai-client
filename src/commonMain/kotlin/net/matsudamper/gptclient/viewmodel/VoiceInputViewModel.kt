@@ -47,13 +47,13 @@ import net.matsudamper.gptclient.room.entity.VoiceInput
 import net.matsudamper.gptclient.room.entity.VoiceInputId
 import net.matsudamper.gptclient.ui.VoiceInputUiState
 import net.matsudamper.gptclient.usecase.DeleteVoiceInputUseCase
+import net.matsudamper.gptclient.usecase.ProcessingVoiceInputStore
 import net.matsudamper.gptclient.usecase.TranscriptJoiner
 import net.matsudamper.gptclient.util.EventSender
 import net.matsudamper.gptclient.util.Log
 import net.matsudamper.gptclient.util.toDetailMessage
 import net.matsudamper.gptclient.voice.FlacEncoder
 import net.matsudamper.gptclient.voice.OggOpusEncoder
-import net.matsudamper.gptclient.voice.ProcessingVoiceInputStore
 import net.matsudamper.gptclient.voice.VoiceAudioEncoder
 import net.matsudamper.gptclient.voice.VoiceAudioFormat
 import net.matsudamper.gptclient.voice.VoiceAudioRecorder
