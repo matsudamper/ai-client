@@ -11,14 +11,14 @@ class DeleteChatRoomUseCase(private val appDatabase: AppDatabase) {
     ) {
         val chatDao = appDatabase.chatDao()
         val allChat = chatDao.get(chatRoomId = chatRoomId.value)
-        val allImageUri = allChat.first().mapNotNull { it.imageUri }
+        val allImageUri = allChat.first().mapNotNull { it.imageUri }.distinct()
 
-        val useImageUri = chatDao.getOtherChatroomUseImageUri(
+        val otherRoomImageUri = chatDao.getOtherChatroomUseImageUri(
             chatRoomId = chatRoomId.value,
             imageUriList = allImageUri,
-        ).mapNotNull { it.imageUri }
+        ).mapNotNull { it.imageUri }.toSet()
 
-        useImageUri.forEach { imageUri ->
+        allImageUri.filterNot { it in otherRoomImageUri }.forEach { imageUri ->
             deleteFile(imageUri)
         }
 
