@@ -35,6 +35,9 @@ interface ChatRoomDao {
     @Query("SELECT * FROM chat_room where id = :chatRoomId")
     fun get(chatRoomId: Long): Flow<ChatRoom>
 
+    @Query("SELECT * FROM chat_room where id = :chatRoomId")
+    fun observeOrNull(chatRoomId: Long): Flow<ChatRoom?>
+
     @Query(
         """
         SELECT * FROM chat_room
