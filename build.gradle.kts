@@ -56,7 +56,7 @@ kotlin {
                 implementation(libs.androidxRoomRuntime)
                 implementation(compose.runtime)
                 implementation(compose.ui)
-                implementation(compose.material3)
+                implementation(libs.composeMaterial3)
                 implementation(libs.composeMaterialIconsExtended)
                 implementation(compose.foundation)
                 implementation(libs.composeIcons)
@@ -76,7 +76,7 @@ kotlin {
         val jvmMain by getting {
             dependencies {
                 implementation(compose.ui)
-                implementation(compose.material3)
+                implementation(libs.composeMaterial3)
                 implementation(libs.kotlinxCoroutineSwing)
                 implementation(libs.koinCore)
             }
@@ -85,7 +85,7 @@ kotlin {
             dependencies {
                 api(compose.runtime)
                 api(compose.ui)
-                api(compose.material3)
+                api(libs.composeMaterial3)
                 api(libs.androidActivityActivityCompose)
                 api(libs.androidActivityKtx)
                 api(libs.androidxCoreKtx)

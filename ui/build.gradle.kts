@@ -25,7 +25,7 @@ kotlin {
                 implementation(compose.runtime)
                 implementation(compose.ui)
                 implementation(compose.uiUtil)
-                implementation(compose.material3)
+                implementation(libs.composeMaterial3)
                 implementation(libs.composeMaterialIconsExtended)
                 implementation(compose.foundation)
                 implementation(libs.composeIcons)

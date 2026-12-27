@@ -15,7 +15,7 @@ kotlin {
                 implementation(project(":"))
                 implementation(compose.desktop.currentOs)
                 implementation(compose.ui)
-                implementation(compose.material3)
+                implementation(libs.composeMaterial3)
                 implementation(libs.koinCore)
             }
         }
