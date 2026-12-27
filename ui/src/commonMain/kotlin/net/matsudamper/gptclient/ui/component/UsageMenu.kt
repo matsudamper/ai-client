@@ -84,8 +84,7 @@ internal fun UsageMenuContent(
                 UsageRow(label = "うちキャッシュ", value = usage.cachedInputTokens, style = MaterialTheme.typography.bodySmall)
                 UsageRow(label = "出力トークン", value = usage.outputTokens, style = MaterialTheme.typography.bodyMedium)
                 UsageRow(label = "合計トークン", value = usage.totalTokens, style = MaterialTheme.typography.bodyMedium)
-                HorizontalDivider()
-                UsageRow(label = "料金（概算）", value = usage.estimatedCost, style = MaterialTheme.typography.titleMedium)
+                UsageRow(label = "概算料金", value = usage.estimatedCost, style = MaterialTheme.typography.titleMedium)
             }
         }
     }

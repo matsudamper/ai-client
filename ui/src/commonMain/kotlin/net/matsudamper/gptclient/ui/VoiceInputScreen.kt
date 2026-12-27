@@ -367,7 +367,7 @@ private fun OptionMenu(
         ) {
             DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
                 UsageMenuContent(usage = usage)
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 DropdownMenuItem(
                     onClick = {
                         expanded = false
