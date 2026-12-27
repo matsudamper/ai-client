@@ -31,10 +31,6 @@ data class ModelPrice(
     )
 
     companion object {
-        /**
-         * https://developers.openai.com/api/docs/pricing
-         * https://ai.google.dev/gemini-api/docs/pricing
-         */
         private val prices: Map<String, ModelPrice> = mapOf(
             "gpt-5.4" to ModelPrice(
                 standardRate = Rate(inputNanoUsdPerToken = 2_500, cachedInputNanoUsdPerToken = 250, outputNanoUsdPerToken = 15_000),

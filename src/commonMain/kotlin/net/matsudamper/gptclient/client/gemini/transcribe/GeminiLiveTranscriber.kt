@@ -232,7 +232,7 @@ class GeminiLiveTranscriber(
     }
 
     private fun estimateUsage(pcmByteCount: Long): AiClient.AiResponse.Usage {
-        // usageMetadata は累計か差分かが公式の資料に無く、合算すると過大になり得る
+        // 受信する使用量は累計か差分かが公式の資料に無く、合算すると過大になり得るため使わない
         val durationMillis = VoiceAudioFormat.bytesToMillis(pcmByteCount)
         return AiClient.AiResponse.Usage(
             modelName = MODEL_NAME,

@@ -5,7 +5,7 @@ import net.matsudamper.gptclient.client.AiClient
 internal fun GeminiResponse.toBilledUsage(requestedModelName: String): AiClient.AiResponse.Usage? {
     val metadata = usageMetadata ?: return null
     val candidate = candidates.firstOrNull() ?: return null
-    // https://ai.google.dev/gemini-api/docs/billing#am-i-charged-for-failed-requests
+    // 課金されない応答にも使用量が付くため、終了理由で課金の対象を判定する
     val outputTokens = when (candidate.finishReason) {
         null, "STOP", "MAX_TOKENS", "CONTINUATION" -> {
             (metadata.candidatesTokenCount ?: 0) + (metadata.thoughtsTokenCount ?: 0)
