@@ -186,8 +186,8 @@ class AddRequestUseCase(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeWorkInProgress(chatRoomId: ChatRoomId): Flow<Boolean> {
-        return appDatabase.chatRoomDao().get(chatRoomId = chatRoomId.value)
-            .map { it.workerId }
+        return appDatabase.chatRoomDao().observeOrNull(chatRoomId = chatRoomId.value)
+            .map { it?.workerId }
             .distinctUntilChanged()
             .flatMapLatest { workerId ->
                 if (workerId == null) {
@@ -210,8 +210,8 @@ class AddRequestUseCase(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeProcessStartedAt(chatRoomId: ChatRoomId): Flow<Instant?> {
-        return appDatabase.chatRoomDao().get(chatRoomId = chatRoomId.value)
-            .map { it.workerId }
+        return appDatabase.chatRoomDao().observeOrNull(chatRoomId = chatRoomId.value)
+            .map { it?.workerId }
             .distinctUntilChanged()
             .flatMapLatest { workerId ->
                 if (workerId == null) {
