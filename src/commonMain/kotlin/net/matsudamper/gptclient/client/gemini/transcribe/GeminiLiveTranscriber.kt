@@ -11,6 +11,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
@@ -45,12 +47,13 @@ class GeminiLiveTranscriber(
 
         /** 確定した発話。これまでの確定結果の後ろに続く */
         data class Final(val text: String) : Event
-
-        data class EstimatedUsage(val usage: AiClient.AiResponse.Usage) : Event
     }
 
     /** @param audio [VoiceAudioFormat] の PCM。閉じると残りの認識結果を受け取って完了する */
-    fun transcribe(audio: ReceiveChannel<ByteArray>): Flow<Event> = channelFlow {
+    fun transcribe(
+        audio: ReceiveChannel<ByteArray>,
+        onUsage: suspend (AiClient.AiResponse.Usage) -> Unit,
+    ): Flow<Event> = channelFlow {
         try {
             createClient().use { client ->
                 while (true) {
@@ -67,7 +70,9 @@ class GeminiLiveTranscriber(
                         }
                     } finally {
                         if (sentPcmByteCount.get() > 0) {
-                            send(Event.EstimatedUsage(estimateUsage(pcmByteCount = sentPcmByteCount.get())))
+                            withContext(NonCancellable) {
+                                onUsage(estimateUsage(pcmByteCount = sentPcmByteCount.get()))
+                            }
                         }
                     }
                 }

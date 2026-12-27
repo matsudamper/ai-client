@@ -200,11 +200,9 @@ class VoiceInputViewModel(
         }
         viewModelScope.launch {
             viewModelStateFlow.map { it.current?.id }.distinctUntilChanged().collectLatest { id ->
-                viewModelStateFlow.update { it.copy(usages = listOf()) }
-                if (id != null) {
-                    voiceInputUsageDao.get(id.value).collect { usages ->
-                        viewModelStateFlow.update { it.copy(usages = usages) }
-                    }
+                if (id == null) return@collectLatest
+                voiceInputUsageDao.get(id.value).collect { usages ->
+                    viewModelStateFlow.update { it.copy(usages = usages) }
                 }
             }
         }
@@ -478,7 +476,10 @@ class VoiceInputViewModel(
             GeminiLiveTranscriber(
                 apiKey = apiKey,
                 endpoint = GeminiLiveTranscriber.DEFAULT_ENDPOINT,
-            ).transcribe(audio).collect { event ->
+            ).transcribe(
+                audio = audio,
+                onUsage = { usage -> saveUsage(id = id, usage = usage) },
+            ).collect { event ->
                 when (event) {
                     is GeminiLiveTranscriber.Event.Interim -> {
                         viewModelStateFlow.update { it.copy(interimText = event.text) }
@@ -494,8 +495,6 @@ class VoiceInputViewModel(
                         saveCurrentText()
                         saveSummaryIfAbsent(event.text)
                     }
-
-                    is GeminiLiveTranscriber.Event.EstimatedUsage -> saveUsage(id = id, usage = event.usage)
                 }
             }
             return true
