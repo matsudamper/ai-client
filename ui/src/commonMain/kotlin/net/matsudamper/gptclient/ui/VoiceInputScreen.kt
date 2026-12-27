@@ -54,8 +54,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -91,6 +89,7 @@ import compose.icons.feathericons.Square
 import compose.icons.feathericons.Trash2
 import net.matsudamper.gptclient.ui.component.ModelSelectorDialog
 import net.matsudamper.gptclient.ui.component.ModelSelectorUiState
+import net.matsudamper.gptclient.ui.theme.AppTheme
 
 private val HorizontalPadding = 12.dp
 private val ControlsMaxWidth = 424.dp
@@ -802,7 +801,7 @@ private fun VoiceInputHistory(
 
 @Composable
 internal fun VoiceInputScreenRecordingPreviewContent(isDark: Boolean) {
-    VoiceInputPreviewTheme(isDark = isDark) {
+    AppTheme(isDark = isDark) {
         VoiceInputScreen(
             modifier = Modifier.fillMaxSize(),
             uiState = createPreviewUiState(
@@ -822,7 +821,7 @@ internal fun VoiceInputScreenRecordingPreviewContent(isDark: Boolean) {
 
 @Composable
 internal fun VoiceInputScreenEditingPreviewContent(isDark: Boolean, keyboardVisible: Boolean) {
-    VoiceInputPreviewTheme(isDark = isDark) {
+    AppTheme(isDark = isDark) {
         VoiceInputScreen(
             modifier = Modifier.fillMaxSize(),
             uiState = createPreviewUiState(
@@ -840,14 +839,6 @@ internal fun VoiceInputScreenEditingPreviewContent(isDark: Boolean, keyboardVisi
             onClickMenu = {},
         )
     }
-}
-
-@Composable
-private fun VoiceInputPreviewTheme(isDark: Boolean, content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (isDark) darkColorScheme() else lightColorScheme(),
-        content = content,
-    )
 }
 
 private fun createPreviewUiState(

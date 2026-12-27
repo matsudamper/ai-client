@@ -37,8 +37,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
@@ -60,6 +58,7 @@ import net.matsudamper.gptclient.ui.component.ChatFooter
 import net.matsudamper.gptclient.ui.component.ChatFooterImage
 import net.matsudamper.gptclient.ui.component.ModelSelectorBar
 import net.matsudamper.gptclient.ui.component.ModelSelectorUiState
+import net.matsudamper.gptclient.ui.theme.AppTheme
 
 sealed interface NewChatTestTag {
     object Root : NewChatTestTag
@@ -363,9 +362,7 @@ private fun ProjectScreen(
 
 @Composable
 internal fun NewChatPreviewContent(isDark: Boolean) {
-    MaterialTheme(
-        colorScheme = if (isDark) darkColorScheme() else lightColorScheme(),
-    ) {
+    AppTheme(isDark = isDark) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
         ) {
