@@ -8,6 +8,7 @@ import net.matsudamper.gptclient.datastore.VoiceRecognitionMethod
 import net.matsudamper.gptclient.entity.ChatGptModel
 import net.matsudamper.gptclient.room.entity.VoiceInput
 import net.matsudamper.gptclient.ui.VoiceInputUiState
+import net.matsudamper.gptclient.usecase.TranscriptJoiner
 import net.matsudamper.gptclient.viewmodel.VoiceInputViewModel.Phase
 import net.matsudamper.gptclient.viewmodel.VoiceInputViewModel.ViewModelState
 
@@ -113,7 +114,8 @@ internal class VoiceInputUiStateFactory(
             Phase.Recording, Phase.Finalizing, Phase.Recognizing, Phase.Correcting -> VoiceInputUiState.Transcript.Recognizing(
                 lockedEndIndex = state.current?.lock?.textEnd?.index ?: 0,
                 confirmedText = state.confirmedText,
-                unconfirmedText = state.interimText,
+                unconfirmedText = TranscriptJoiner.join(preceding = state.confirmedText, following = state.interimText)
+                    .removePrefix(state.confirmedText),
             )
         }
     }
