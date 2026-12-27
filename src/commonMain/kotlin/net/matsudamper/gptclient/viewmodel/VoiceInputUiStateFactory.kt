@@ -90,7 +90,11 @@ internal class VoiceInputUiStateFactory(
                 if (state.current == null) {
                     VoiceInputUiState.Transcript.Empty
                 } else {
-                    VoiceInputUiState.Transcript.Editable(textFieldState)
+                    VoiceInputUiState.Transcript.Editable(
+                        textFieldState = textFieldState,
+                        highlightStartIndex = state.lastInput?.startTextIndex
+                            .takeIf { state.current.textBeforeCorrection == null },
+                    )
                 }
             }
 

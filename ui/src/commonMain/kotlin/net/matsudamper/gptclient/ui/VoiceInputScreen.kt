@@ -72,6 +72,8 @@ import compose.icons.feathericons.Trash2
 import net.matsudamper.gptclient.ui.component.ModelSelectorBar
 import net.matsudamper.gptclient.ui.component.ModelSelectorUiState
 
+private const val HIGHLIGHT_ALPHA = 0.2f
+
 data class VoiceInputUiState(
     val recognitionMethods: List<RecognitionMethod>,
     val transcript: Transcript,
@@ -98,7 +100,13 @@ data class VoiceInputUiState(
 
     sealed interface Transcript {
         data object Empty : Transcript
-        data class Editable(val textFieldState: TextFieldState) : Transcript
+
+        /** @property highlightStartIndex ここから末尾までを強調する。null の場合は強調しない */
+        data class Editable(
+            val textFieldState: TextFieldState,
+            val highlightStartIndex: Int?,
+        ) : Transcript
+
         data class Recognizing(val confirmedText: String, val unconfirmedText: String) : Transcript
     }
 
@@ -311,11 +319,18 @@ private fun TranscriptArea(
             }
 
             is VoiceInputUiState.Transcript.Editable -> {
+                val highlightColor = MaterialTheme.colorScheme.primary.copy(alpha = HIGHLIGHT_ALPHA)
                 BasicTextField(
                     modifier = contentModifier,
                     state = transcript.textFieldState,
                     textStyle = textStyle,
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    outputTransformation = {
+                        val start = transcript.highlightStartIndex
+                        if (start != null && start < length) {
+                            addStyle(SpanStyle(background = highlightColor), start, length)
+                        }
+                    },
                 )
             }
 
@@ -533,7 +548,8 @@ internal fun VoiceInputScreenEditingPreviewContent(isDark: Boolean, keyboardVisi
             modifier = Modifier.fillMaxSize(),
             uiState = createPreviewUiState(
                 transcript = VoiceInputUiState.Transcript.Editable(
-                    TextFieldState("明日の打ち合わせは10時からに変更になりました。資料は今日中に共有してください。"),
+                    textFieldState = TextFieldState("明日の打ち合わせは10時からに変更になりました。資料は今日中に共有してください。"),
+                    highlightStartIndex = "明日の打ち合わせは10時からに変更になりました。".length,
                 ),
                 status = null,
                 recordButton = VoiceInputUiState.RecordButton.Start(enabled = true),
