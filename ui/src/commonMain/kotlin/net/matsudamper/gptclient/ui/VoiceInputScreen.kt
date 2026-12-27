@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -38,6 +37,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -50,6 +52,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,7 +112,7 @@ data class VoiceInputUiState(
         data class Recognizing(val confirmedText: String, val unconfirmedText: String) : Transcript
     }
 
-    data class Status(val text: String, val progressVisible: Boolean)
+    data class Status(val text: String, val progressVisible: Boolean, val cancelButtonVisible: Boolean)
 
     enum class RevertButton {
         UndoCorrection,
@@ -141,8 +144,10 @@ data class VoiceInputUiState(
     @Immutable
     interface Listener {
         fun onClickRecord()
+        fun onErrorMessageShown()
         fun onClickNew()
         fun onClickCorrect()
+        fun onClickCancelProcessing()
         fun onClickUndo()
         fun onClickDeleteLastInput()
         fun onClickShare()
@@ -178,6 +183,17 @@ private fun VoiceInputScreen(
     onClickMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val currentListener by rememberUpdatedState(uiState.listener)
+    LaunchedEffect(uiState.errorMessage) {
+        val errorMessage = uiState.errorMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(
+            message = errorMessage,
+            withDismissAction = true,
+            duration = SnackbarDuration.Long,
+        )
+        currentListener.onErrorMessageShown()
+    }
     var visibleHistory by remember { mutableStateOf(false) }
     if (visibleHistory) {
         ModalBottomSheet(onDismissRequest = { visibleHistory = false }) {
@@ -227,23 +243,20 @@ private fun VoiceInputScreen(
                 modifier = Modifier.fillMaxWidth(),
                 methods = uiState.recognitionMethods,
             )
-            TranscriptArea(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .padding(top = 8.dp),
-                transcript = uiState.transcript,
-            )
-            if (uiState.errorMessage != null) {
-                Text(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 96.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(top = 8.dp),
-                    text = uiState.errorMessage,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
+            ) {
+                TranscriptArea(
+                    modifier = Modifier.fillMaxSize(),
+                    transcript = uiState.transcript,
+                )
+                // Scaffold の標準の位置では録音のボタンに重なるため、文章の上に表示する
+                SnackbarHost(
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    hostState = snackbarHostState,
                 )
             }
             TextActions(
@@ -395,6 +408,11 @@ private fun TextActions(
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 }
                 Text(text = status.text, style = MaterialTheme.typography.bodyMedium)
+                if (status.cancelButtonVisible) {
+                    TextButton(onClick = { uiState.listener.onClickCancelProcessing() }) {
+                        Text("キャンセル")
+                    }
+                }
             }
         }
         when (uiState.revertButton) {
@@ -589,7 +607,7 @@ internal fun VoiceInputScreenRecordingPreviewContent(isDark: Boolean) {
                     confirmedText = "明日の打ち合わせは10時からに変更になりました。",
                     unconfirmedText = "資料は今日中に共有して",
                 ),
-                status = VoiceInputUiState.Status(text = "録音中 0:12", progressVisible = false),
+                status = VoiceInputUiState.Status(text = "録音中 0:12", progressVisible = false, cancelButtonVisible = false),
                 recordButton = VoiceInputUiState.RecordButton.Stop(enabled = true),
                 idle = false,
             ),
@@ -664,8 +682,10 @@ private fun createPreviewUiState(
         history = listOf(),
         listener = object : VoiceInputUiState.Listener {
             override fun onClickRecord() = Unit
+            override fun onErrorMessageShown() = Unit
             override fun onClickNew() = Unit
             override fun onClickCorrect() = Unit
+            override fun onClickCancelProcessing() = Unit
             override fun onClickUndo() = Unit
             override fun onClickDeleteLastInput() = Unit
             override fun onClickShare() = Unit

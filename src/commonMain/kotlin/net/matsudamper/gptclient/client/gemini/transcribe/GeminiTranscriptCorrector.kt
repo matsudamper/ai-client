@@ -1,6 +1,9 @@
 package net.matsudamper.gptclient.client.gemini.transcribe
 
 import java.io.File
+import kotlin.time.Duration.Companion.minutes
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -20,10 +23,15 @@ class GeminiTranscriptCorrector(
         return GeminiHttp.createClient().use { client ->
             GeminiAudioSource.use(client = client, apiKey = apiKey, audioFile = audioFile) { audioSource ->
                 val request = createRequest(audioSource = audioSource, transcript = transcript)
-                val response = client.post("${GeminiHttp.BASE_URL}/v1beta/models/${model.apiModelName}:generateContent") {
-                    header(GeminiHttp.API_KEY_HEADER, apiKey)
-                    header(HttpHeaders.ContentType, ContentType.Application.Json)
-                    setBody(GeminiHttp.requestJson.encodeToString(GeminiRequest.serializer(), request))
+                val response = try {
+                    client.post("${GeminiHttp.BASE_URL}/v1beta/models/${model.apiModelName}:generateContent") {
+                        timeout { requestTimeoutMillis = REQUEST_TIMEOUT.inWholeMilliseconds }
+                        header(GeminiHttp.API_KEY_HEADER, apiKey)
+                        header(HttpHeaders.ContentType, ContentType.Application.Json)
+                        setBody(GeminiHttp.requestJson.encodeToString(GeminiRequest.serializer(), request))
+                    }
+                } catch (_: HttpRequestTimeoutException) {
+                    throw GeminiVoiceException("Gemini から ${REQUEST_TIMEOUT.inWholeMinutes} 分以内に応答がありませんでした")
                 }
                 GeminiHttp.responseJson.decodeFromString(
                     GeminiResponse.serializer(),
@@ -94,6 +102,7 @@ class GeminiTranscriptCorrector(
     }
 
     private companion object {
+        private val REQUEST_TIMEOUT = 3.minutes
         private const val MAX_OUTPUT_TOKENS = 65536
         private const val FINISH_REASON_STOP = "STOP"
 

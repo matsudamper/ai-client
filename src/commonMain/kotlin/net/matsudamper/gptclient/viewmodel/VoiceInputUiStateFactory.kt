@@ -104,15 +104,16 @@ internal class VoiceInputUiStateFactory(
     private fun createStatus(state: ViewModelState): VoiceInputUiState.Status? {
         return when (state.phase) {
             Phase.Idle, Phase.Finalizing -> null
-            Phase.Starting -> VoiceInputUiState.Status(text = "録音を準備中...", progressVisible = true)
+            Phase.Starting -> VoiceInputUiState.Status(text = "録音を準備中...", progressVisible = true, cancelButtonVisible = false)
             Phase.Recording -> VoiceInputUiState.Status(
                 text = "録音中 ${formatTime(state.recordingDurationMillis)}",
                 progressVisible = false,
+                cancelButtonVisible = false,
             )
 
-            Phase.Recognizing -> VoiceInputUiState.Status(text = "音声を認識中...", progressVisible = true)
-            Phase.Correcting -> VoiceInputUiState.Status(text = "文章を修正中...", progressVisible = true)
-            Phase.Deleting -> VoiceInputUiState.Status(text = "取消中...", progressVisible = true)
+            Phase.Recognizing -> VoiceInputUiState.Status(text = "音声を認識中...", progressVisible = true, cancelButtonVisible = true)
+            Phase.Correcting -> VoiceInputUiState.Status(text = "文章を修正中...", progressVisible = true, cancelButtonVisible = true)
+            Phase.Deleting -> VoiceInputUiState.Status(text = "取消中...", progressVisible = true, cancelButtonVisible = false)
         }
     }
 

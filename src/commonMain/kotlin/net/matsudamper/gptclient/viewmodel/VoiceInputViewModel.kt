@@ -7,18 +7,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -72,6 +76,7 @@ class VoiceInputViewModel(
     private val pendingSaves = Channel<TextSnapshot>(Channel.UNLIMITED)
     private val viewModelStateFlow = MutableStateFlow(ViewModelState())
     private var captureJob: Job? = null
+    private var processingCancelRequest: CompletableDeferred<Unit>? = null
     private val recordCreationMutex = Mutex()
     private var lastOpenRequestId: Long? = null
 
@@ -89,6 +94,10 @@ class VoiceInputViewModel(
             }
         }
 
+        override fun onErrorMessageShown() {
+            viewModelStateFlow.update { it.copy(errorMessage = null) }
+        }
+
         override fun onClickNew() {
             if (viewModelStateFlow.value.phase != Phase.Idle) return
             leaveCurrentRecord()
@@ -96,6 +105,10 @@ class VoiceInputViewModel(
 
         override fun onClickCorrect() {
             correct()
+        }
+
+        override fun onClickCancelProcessing() {
+            cancelProcessing()
         }
 
         override fun onClickUndo() {
@@ -318,12 +331,14 @@ class VoiceInputViewModel(
         val recognizedRealtime = liveJob?.await() == true
         if (!recognizedRealtime) {
             viewModelStateFlow.update { it.copy(phase = Phase.Recognizing) }
-            recognizeSegment(
-                apiKey = apiKey,
-                audioFileName = current.audioFileName,
-                startPcmByte = startPcmByte,
-                precedingText = precedingText,
-            )
+            runCancellableProcessing {
+                recognizeSegment(
+                    apiKey = apiKey,
+                    audioFileName = current.audioFileName,
+                    startPcmByte = startPcmByte,
+                    precedingText = precedingText,
+                )
+            }
         }
         viewModelStateFlow.update {
             it.copy(
@@ -445,6 +460,7 @@ class VoiceInputViewModel(
             val text = audioStorage.useSegment(fileName = audioFileName, startPcmByte = startPcmByte) { segmentFile ->
                 GeminiBatchTranscriber(apiKey = apiKey).transcribe(segmentFile)
             }
+            currentCoroutineContext().ensureActive()
             viewModelStateFlow.update {
                 it.copy(
                     confirmedText = TranscriptJoiner.join(preceding = precedingText, following = text),
@@ -455,6 +471,7 @@ class VoiceInputViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
             showError(prefix = "音声認識に失敗しました", throwable = e)
         }
     }
@@ -479,20 +496,50 @@ class VoiceInputViewModel(
                 finishWithError(if (useBillingKey) "Gemini Billing Key が未設定です" else GEMINI_API_KEY_MISSING_MESSAGE)
                 return@launch
             }
-            try {
-                val correctedText = GeminiTranscriptCorrector(apiKey = apiKey, model = model).correct(
-                    audioFile = audioStorage.resolve(current.audioFileName),
-                    transcript = originalText,
-                )
-                viewModelStateFlow.update { it.copy(confirmedText = correctedText) }
-                updateCurrent { it.copy(textBeforeCorrection = originalText) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                showError(prefix = "文章の修正に失敗しました", throwable = e)
+            runCancellableProcessing {
+                requestCorrection(apiKey = apiKey, model = model, current = current, originalText = originalText)
             }
             finishProcessing()
         }
+    }
+
+    private suspend fun requestCorrection(
+        apiKey: String,
+        model: ChatGptModel.Remote.Gemini,
+        current: CurrentRecord,
+        originalText: String,
+    ) {
+        try {
+            val correctedText = GeminiTranscriptCorrector(apiKey = apiKey, model = model).correct(
+                audioFile = audioStorage.resolve(current.audioFileName),
+                transcript = originalText,
+            )
+            currentCoroutineContext().ensureActive()
+            viewModelStateFlow.update { it.copy(confirmedText = correctedText) }
+            updateCurrent { it.copy(textBeforeCorrection = originalText) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            showError(prefix = "文章の修正に失敗しました", throwable = e)
+        }
+    }
+
+    /** キャンセルされたら、通信の後始末が終わるのを待たずに戻る */
+    private suspend fun runCancellableProcessing(block: suspend () -> Unit) {
+        val job = viewModelScope.launch { block() }
+        val cancelRequest = CompletableDeferred<Unit>()
+        processingCancelRequest = cancelRequest
+        select {
+            job.onJoin { }
+            cancelRequest.onAwait { job.cancel() }
+        }
+        processingCancelRequest = null
+    }
+
+    private fun cancelProcessing() {
+        processingCancelRequest?.complete(Unit)
+        viewModelStateFlow.update { it.copy(errorMessage = null) }
     }
 
     private fun undo() {
