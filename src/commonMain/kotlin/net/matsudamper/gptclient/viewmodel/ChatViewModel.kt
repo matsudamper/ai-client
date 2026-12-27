@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
@@ -45,6 +46,7 @@ import net.matsudamper.gptclient.room.entity.ChatRoomId
 import net.matsudamper.gptclient.room.entity.ChatUsage
 import net.matsudamper.gptclient.room.entity.ProjectId
 import net.matsudamper.gptclient.ui.ChatListUiState
+import net.matsudamper.gptclient.ui.chat.ChatErrorMessageComposableInterface
 import net.matsudamper.gptclient.ui.chat.ChatErrorMessageRetryComposableInterface
 import net.matsudamper.gptclient.ui.chat.JsonUiMessageComposableInterface
 import net.matsudamper.gptclient.ui.chat.TextMessageComposableInterface
@@ -57,6 +59,7 @@ class ChatViewModel(
     private val appDatabase: AppDatabase,
     private val insertDataAndAddRequestUseCase: AddRequestUseCase,
     private val localModelRepository: LocalModelRepository,
+    private val platformRequest: PlatformRequest,
 ) : ViewModel() {
     private val jsonUiFormat = Json { ignoreUnknownKeys = true }
 
@@ -188,6 +191,7 @@ class ChatViewModel(
             modelInfo = null,
             enableSend = false,
             imageAttachmentBlocked = false,
+            addImageButtonEnabled = false,
             usage = createUsageUiState(viewModelStateFlow.value),
         ),
     ).also { uiState ->
@@ -219,8 +223,13 @@ class ChatViewModel(
         viewModelScope.launch {
             chatRoomIdFlow().collectLatest { roomId ->
                 appDatabase.chatDao().get(chatRoomId = roomId.value).collectLatest { chats ->
+                    val hasUnreadableImage = chats.mapNotNull { it.imageUri }
+                        .any { !platformRequest.isImageReadable(it) }
                     viewModelStateFlow.update { viewModelState ->
-                        viewModelState.copy(chats = chats)
+                        viewModelState.copy(
+                            chats = chats,
+                            hasUnreadableImage = hasUnreadableImage,
+                        )
                     }
                 }
             }
@@ -271,11 +280,15 @@ class ChatViewModel(
                         visibleMediaLoading = viewModelState.isMediaLoading,
                         enableSend = !viewModelState.isRequestStarting &&
                             !viewModelState.isWorkInProgress &&
-                            !viewModelState.isMediaLoading,
+                            !viewModelState.isMediaLoading &&
+                            !viewModelState.hasUnreadableImage,
                         imageAttachmentBlocked = !isImageAttachmentAllowed(
                             model = viewModelState.roomInfo?.room?.modelKey?.let(::findModel),
                             imageCount = viewModelState.selectedMedia.size,
                         ),
+                        addImageButtonEnabled = viewModelState.roomInfo?.room?.modelKey
+                            ?.let(::findModel)
+                            ?.supportsFollowUpImage == true,
                         items = CreateChatMessageUiStateUseCase().create(
                             chats = viewModelState.chats,
                             isChatLoading = viewModelState.isRequestStarting || viewModelState.isWorkInProgress,
@@ -297,7 +310,15 @@ class ChatViewModel(
                             },
                         ).let { items ->
                             val message = viewModelState.latestChatErrorMessage
-                            if (message != null) {
+                            if (viewModelState.hasUnreadableImage) {
+                                items.plus(
+                                    ChatListUiState.Message.Agent(
+                                        ChatErrorMessageComposableInterface(
+                                            message = AnnotatedString("画像を読み込めないため、このチャットには送信できません"),
+                                        ),
+                                    ),
+                                )
+                            } else if (message != null) {
                                 items.plus(
                                     ChatListUiState.Message.Agent(
                                         ChatErrorMessageRetryComposableInterface(
@@ -323,7 +344,7 @@ class ChatViewModel(
     init {
         viewModelScope.launch {
             chatRoomIdFlow().collectLatest { roomId ->
-                appDatabase.chatRoomDao().get(chatRoomId = roomId.value).collectLatest { room ->
+                appDatabase.chatRoomDao().observeOrNull(chatRoomId = roomId.value).filterNotNull().collectLatest { room ->
                     viewModelStateFlow.update {
                         it.copy(
                             roomInfo = it.roomInfo?.copyOnlyRoom(room),
@@ -405,6 +426,8 @@ class ChatViewModel(
                         .get(chatRoomId = openContext.chatRoomId.value)
                         .first()
                     val builtInProjectId = room.builtInProjectId
+                    val projectId = room.projectId
+                    val project = projectId?.let { appDatabase.projectDao().get(projectId = it.id).first() }
                     viewModelStateFlow.update {
                         it.copy(
                             roomInfo = if (builtInProjectId != null) {
@@ -412,6 +435,12 @@ class ChatViewModel(
                                     room = room,
                                     builtinProjectId = builtInProjectId,
                                     builtinProjectInfo = createBuiltinProjectInfo(builtInProjectId),
+                                )
+                            } else if (projectId != null && project != null) {
+                                ViewModelState.RoomInfo.Project(
+                                    room = room,
+                                    projectId = projectId,
+                                    project = project,
                                 )
                             } else {
                                 ViewModelState.RoomInfo.Normal(room = room)
@@ -467,6 +496,7 @@ class ChatViewModel(
                     is AddRequestUseCase.Result.Success,
                     is AddRequestUseCase.Result.WorkInProgress,
                     is AddRequestUseCase.Result.IsLastUserChat,
+                    is AddRequestUseCase.Result.AlreadyAnswered,
                     -> Unit
 
                     is AddRequestUseCase.Result.GptResultError -> {
@@ -548,6 +578,7 @@ class ChatViewModel(
                     is AddRequestUseCase.Result.Success,
                     is AddRequestUseCase.Result.IsLastUserChat,
                     is AddRequestUseCase.Result.WorkInProgress,
+                    is AddRequestUseCase.Result.AlreadyAnswered,
                     -> Unit
 
                     is AddRequestUseCase.Result.GptResultError,
@@ -653,6 +684,7 @@ class ChatViewModel(
         val roomInfo: RoomInfo? = null,
         val chats: List<Chat> = listOf(),
         val usages: List<ChatUsage> = listOf(),
+        val hasUnreadableImage: Boolean = false,
         val selectedMedia: List<ChatFooterImage> = listOf(),
         val isMediaLoading: Boolean = false,
         /** Work の登録が完了して監視できるようになるまでの、実行中と同じ扱いにする期間 */

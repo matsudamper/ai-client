@@ -16,8 +16,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import net.matsudamper.gptclient.ui.ChatListUiState
+import net.matsudamper.gptclient.ui.theme.AppTheme
 
 @Composable
 internal fun UsageMenu(
@@ -106,9 +105,7 @@ private fun UsageRow(
 
 @Composable
 internal fun UsageMenuPreviewContent(isDark: Boolean) {
-    MaterialTheme(
-        colorScheme = if (isDark) darkColorScheme() else lightColorScheme(),
-    ) {
+    AppTheme(isDark = isDark) {
         Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
             Column {
                 UsageMenuContent(

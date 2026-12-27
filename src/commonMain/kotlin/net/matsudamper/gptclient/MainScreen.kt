@@ -63,12 +63,14 @@ import java.time.Instant
 import kotlinx.coroutines.launch
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.MessageSquare
+import compose.icons.feathericons.Mic
 import net.matsudamper.gptclient.navigation.Navigator
 import net.matsudamper.gptclient.ui.ChatList
 import net.matsudamper.gptclient.ui.NewChat
 import net.matsudamper.gptclient.ui.ProjectScreen
 import net.matsudamper.gptclient.ui.SCRIM_ALPHA
 import net.matsudamper.gptclient.ui.SettingsScreen
+import net.matsudamper.gptclient.ui.VoiceInputScreen
 import net.matsudamper.gptclient.ui.util.formatRelativeTime
 
 object MainScreenTestTag {
@@ -89,8 +91,14 @@ data class MainScreenUiState(val history: History, val listener: Listener) {
         val text: String,
         val projectName: String?,
         val updatedAt: Instant,
+        val icon: Icon,
         val listener: HistoryItemListener,
-    )
+    ) {
+        enum class Icon {
+            Chat,
+            VoiceInput,
+        }
+    }
 
     @Immutable
     interface HistoryItemListener {
@@ -279,6 +287,14 @@ private fun Navigation(
                         onClickMenu = { onClickMenu() },
                     )
                 }
+                is Navigator.VoiceInput -> NavEntry(key) {
+                    val uiState = uiStateProvider.provideVoiceInputUiState(navigator = key)
+                    VoiceInputScreen(
+                        modifier = Modifier.fillMaxSize(),
+                        uiState = uiState,
+                        onClickMenu = { onClickMenu() },
+                    )
+                }
                 is Navigator.Project -> NavEntry(key) {
                     val uiState = uiStateProvider.provideProjectUiState(navigator = key)
                     ProjectScreen(
@@ -366,7 +382,10 @@ private fun SidePanel(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = FeatherIcons.MessageSquare,
+                                imageVector = when (item.icon) {
+                                    MainScreenUiState.HistoryItem.Icon.Chat -> FeatherIcons.MessageSquare
+                                    MainScreenUiState.HistoryItem.Icon.VoiceInput -> FeatherIcons.Mic
+                                },
                                 contentDescription = null,
                             )
                             Spacer(modifier = Modifier.width(8.dp))

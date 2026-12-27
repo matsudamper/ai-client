@@ -77,12 +77,14 @@ class ChatRequestRunner(
                         },
                     )
 
+                val messages = createMessage(
+                    systemMessage = requestInfo.systemMessage,
+                    chatRoomId = chatRoomId,
+                ) ?: return fail(chatRoomId = chatRoomId, errorMessage = "画像を読み込めませんでした")
+
                 val response = when (
                     val response = gptClient.request(
-                        messages = createMessage(
-                            systemMessage = requestInfo.systemMessage,
-                            chatRoomId = chatRoomId,
-                        ),
+                        messages = messages,
                         format = requestInfo.format,
                     )
                 ) {
@@ -283,10 +285,13 @@ class ChatRequestRunner(
         }
     }
 
+    /**
+     * @return 読み込めない画像がある場合は null
+     */
     private suspend fun createMessage(
         systemMessage: String?,
         chatRoomId: ChatRoomId,
-    ): List<AiClient.GptMessage> {
+    ): List<AiClient.GptMessage>? {
         val chatDao = appDatabase.chatDao()
         val chats = chatDao.get(chatRoomId = chatRoomId.value)
             .first()
@@ -313,7 +318,7 @@ class ChatRequestRunner(
                 if (imageMessage != null) {
                     val imageData = platformRequest.readImageData(uri = imageMessage)
                     if (imageData == null) {
-                        return listOf()
+                        return null
                     }
                     add(
                         AiClient.GptMessage.Content.Base64Image(

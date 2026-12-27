@@ -51,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import java.time.Instant
@@ -184,7 +183,9 @@ fun ProjectScreen(
                 BasicTextField(
                     modifier = Modifier.fillMaxWidth(),
                     state = newNameState,
-                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     decorator = {
                         TextFieldDefaults.DecorationBox(
@@ -374,6 +375,7 @@ fun ProjectScreen(
                     visibleMediaLoading = uiState.visibleMediaLoading,
                     enableSend = uiState.enableSend,
                     imageAttachmentBlocked = uiState.imageAttachmentBlocked,
+                    addImageButtonEnabled = true,
                     onClickSend = {
                         val sent = uiState.listener.send(state.text.toString())
                         if (sent) {
