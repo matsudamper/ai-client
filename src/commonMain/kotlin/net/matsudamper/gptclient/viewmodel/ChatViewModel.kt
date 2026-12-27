@@ -220,13 +220,13 @@ class ChatViewModel(
         viewModelScope.launch {
             chatRoomIdFlow().collectLatest { roomId ->
                 appDatabase.chatDao().get(chatRoomId = roomId.value).collectLatest { chats ->
-                    viewModelStateFlow.update { viewModelState ->
-                        viewModelState.copy(chats = chats)
-                    }
                     val hasUnreadableImage = chats.mapNotNull { it.imageUri }
                         .any { !platformRequest.isImageReadable(it) }
                     viewModelStateFlow.update { viewModelState ->
-                        viewModelState.copy(hasUnreadableImage = hasUnreadableImage)
+                        viewModelState.copy(
+                            chats = chats,
+                            hasUnreadableImage = hasUnreadableImage,
+                        )
                     }
                 }
             }
