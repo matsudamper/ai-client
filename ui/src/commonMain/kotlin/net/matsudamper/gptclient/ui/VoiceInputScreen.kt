@@ -1,5 +1,6 @@
 package net.matsudamper.gptclient.ui
 
+import androidx.collection.intListOf
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -8,12 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,7 +57,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +66,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
@@ -97,6 +94,10 @@ private val HorizontalPadding = 12.dp
 private val ControlsMaxWidth = 424.dp
 private val ControlButtonHeight = 56.dp
 private val RecordMenuSpacing = 4.dp
+private val AboveEndAligned = MenuAnchorPosition.Custom(
+    xCandidates = { intListOf(anchorBounds.right - menuSize.width) },
+    yCandidates = { intListOf(anchorBounds.top - menuSize.height) },
+)
 
 data class VoiceInputUiState(
     val recognitionMethods: List<RecognitionMethod>,
@@ -206,27 +207,6 @@ fun VoiceInputScreen(
     onClickMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-    val imeInsets = WindowInsets.ime
-    val keyboardVisible by remember(density, imeInsets) {
-        derivedStateOf { imeInsets.getBottom(density) > 0 }
-    }
-    VoiceInputScreen(
-        uiState = uiState,
-        keyboardVisible = keyboardVisible,
-        onClickMenu = onClickMenu,
-        modifier = modifier,
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun VoiceInputScreen(
-    uiState: VoiceInputUiState,
-    keyboardVisible: Boolean,
-    onClickMenu: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
     val snackbarHostState = remember { SnackbarHostState() }
     val currentListener by rememberUpdatedState(uiState.listener)
     LaunchedEffect(uiState.errorMessage) {
@@ -326,39 +306,37 @@ private fun VoiceInputScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = HorizontalPadding),
                 uiState = uiState,
             )
-            if (!keyboardVisible) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .widthIn(max = ControlsMaxWidth)
-                        .fillMaxWidth()
-                        .padding(horizontal = HorizontalPadding, vertical = 8.dp)
-                        .height(ControlButtonHeight),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Row(
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .widthIn(max = ControlsMaxWidth)
+                    .fillMaxWidth()
+                    .padding(horizontal = HorizontalPadding, vertical = 8.dp)
+                    .height(ControlButtonHeight),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RecordButton(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    recordButton = uiState.recordButton,
+                    recognitionMethods = uiState.recognitionMethods,
+                    recognitionMethodMenuEnabled = uiState.recognitionMethodMenuEnabled,
+                    onClick = { uiState.listener.onClickRecord() },
+                )
+                FilledTonalButton(
+                    modifier = Modifier.fillMaxHeight(),
+                    onClick = { uiState.listener.onClickCorrect() },
+                    enabled = uiState.correctButtonEnabled,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                 ) {
-                    RecordButton(
-                        modifier = Modifier.weight(1f),
-                        recordButton = uiState.recordButton,
-                        recognitionMethods = uiState.recognitionMethods,
-                        recognitionMethodMenuEnabled = uiState.recognitionMethodMenuEnabled,
-                        onClick = { uiState.listener.onClickRecord() },
-                    )
-                    FilledTonalButton(
-                        modifier = Modifier.fillMaxHeight(),
-                        onClick = { uiState.listener.onClickCorrect() },
-                        enabled = uiState.correctButtonEnabled,
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                    ) {
-                        Text("修正")
-                    }
-                    Button(
-                        modifier = Modifier.fillMaxHeight(),
-                        onClick = { uiState.listener.onClickLock() },
-                        enabled = uiState.lockButtonEnabled,
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                    ) {
-                        Text("確定")
-                    }
+                    Text("修正")
+                }
+                Button(
+                    modifier = Modifier.fillMaxHeight(),
+                    onClick = { uiState.listener.onClickLock() },
+                    enabled = uiState.lockButtonEnabled,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                ) {
+                    Text("確定")
                 }
             }
         }
@@ -691,34 +669,34 @@ private fun RecordButton(
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    Box(modifier = modifier) {
-        SplitButtonLayout(
-            modifier = Modifier.fillMaxSize(),
-            leadingButton = {
-                SplitButtonDefaults.LeadingButton(
-                    // 録音中に文字が変わっても幅が変わらないようにする
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onClick,
-                    enabled = recordButton.enabled,
-                    shapes = SplitButtonDefaults.leadingButtonShapesFor(ControlButtonHeight),
-                ) {
-                    val iconModifier = Modifier
-                        .padding(end = ButtonDefaults.IconSpacing)
-                        .size(SplitButtonDefaults.LeadingIconSize)
-                    when (recordButton) {
-                        is VoiceInputUiState.RecordButton.Start -> {
-                            Icon(modifier = iconModifier, imageVector = FeatherIcons.Mic, contentDescription = "録音を開始")
-                        }
-
-                        is VoiceInputUiState.RecordButton.Stop -> {
-                            Icon(modifier = iconModifier, imageVector = FeatherIcons.Square, contentDescription = "録音を停止")
-                        }
+    SplitButtonLayout(
+        modifier = modifier,
+        leadingButton = {
+            SplitButtonDefaults.LeadingButton(
+                // 録音中に文字が変わっても幅が変わらないようにする
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onClick,
+                enabled = recordButton.enabled,
+                shapes = SplitButtonDefaults.leadingButtonShapesFor(ControlButtonHeight),
+            ) {
+                val iconModifier = Modifier
+                    .padding(end = ButtonDefaults.IconSpacing)
+                    .size(SplitButtonDefaults.LeadingIconSize)
+                when (recordButton) {
+                    is VoiceInputUiState.RecordButton.Start -> {
+                        Icon(modifier = iconModifier, imageVector = FeatherIcons.Mic, contentDescription = "録音を開始")
                     }
-                    Text(text = recordButton.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+                    is VoiceInputUiState.RecordButton.Stop -> {
+                        Icon(modifier = iconModifier, imageVector = FeatherIcons.Square, contentDescription = "録音を停止")
+                    }
                 }
-            },
-            trailingButton = {
-                val iconRotation by animateFloatAsState(if (menuExpanded) 180f else 0f)
+                Text(text = recordButton.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        trailingButton = {
+            val iconRotation by animateFloatAsState(if (menuExpanded) 180f else 0f)
+            Box(propagateMinConstraints = true) {
                 SplitButtonDefaults.TrailingButton(
                     modifier = Modifier.semantics {
                         stateDescription = if (menuExpanded) "展開" else "折りたたみ"
@@ -736,32 +714,32 @@ private fun RecordButton(
                         contentDescription = "認識方法を選ぶ",
                     )
                 }
-            },
-        )
-        DropdownMenuPopup(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-            popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(
-                dropdownMenuAnchorPosition = MenuAnchorPosition.Above,
-                offset = DpOffset(x = 0.dp, y = -RecordMenuSpacing),
-            ),
-        ) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
-                recognitionMethods.forEachIndexed { index, method ->
-                    RecognitionMethodMenuItem(
-                        text = method.label,
-                        selected = method.selected,
-                        index = index,
-                        count = recognitionMethods.size,
-                        onClick = {
-                            menuExpanded = false
-                            method.onClick()
-                        },
-                    )
+                DropdownMenuPopup(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(
+                        dropdownMenuAnchorPosition = AboveEndAligned,
+                        offset = DpOffset(x = 0.dp, y = -RecordMenuSpacing),
+                    ),
+                ) {
+                    DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                        recognitionMethods.forEachIndexed { index, method ->
+                            RecognitionMethodMenuItem(
+                                text = method.label,
+                                selected = method.selected,
+                                index = index,
+                                count = recognitionMethods.size,
+                                onClick = {
+                                    menuExpanded = false
+                                    method.onClick()
+                                },
+                            )
+                        }
+                    }
                 }
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -873,7 +851,7 @@ internal fun AudioCompressionDialogPreviewContent(isDark: Boolean) {
 }
 
 @Composable
-internal fun VoiceInputScreenEditingPreviewContent(isDark: Boolean, keyboardVisible: Boolean) {
+internal fun VoiceInputScreenEditingPreviewContent(isDark: Boolean) {
     AppTheme(isDark = isDark) {
         VoiceInputScreen(
             modifier = Modifier.fillMaxSize(),
@@ -888,7 +866,6 @@ internal fun VoiceInputScreenEditingPreviewContent(isDark: Boolean, keyboardVisi
                 recordButton = VoiceInputUiState.RecordButton.Start(text = "リアルタイム", enabled = true),
                 idle = true,
             ),
-            keyboardVisible = keyboardVisible,
             onClickMenu = {},
         )
     }
