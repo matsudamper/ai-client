@@ -25,6 +25,9 @@ class DeleteChatRoomUseCase(private val appDatabase: AppDatabase) {
         appDatabase.chatDao().deleteByChatRoomId(
             chatRoomId = chatRoomId.value,
         )
+        appDatabase.chatUsageDao().deleteByChatRoomId(
+            chatRoomId = chatRoomId.value,
+        )
         appDatabase.chatRoomDao().delete(chatRoomId = chatRoomId.value)
     }
 }

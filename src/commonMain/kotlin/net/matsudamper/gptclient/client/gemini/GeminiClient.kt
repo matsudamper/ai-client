@@ -125,7 +125,7 @@ class GeminiClient(
 
         return try {
             val geminiResponse = ResponseJson.decodeFromString(GeminiResponse.serializer(), responseJson)
-            geminiResponse.toGptResult()
+            geminiResponse.toGptResult(requestedModelName = model.apiModelName)
         } catch (e: SerializationException) {
             Log.e("GeminiClient", e.stackTraceToString())
             AiClient.GptResult.Error(
@@ -146,7 +146,7 @@ class GeminiClient(
             ignoreUnknownKeys = true
         }
 
-        private fun GeminiResponse.toGptResult(): AiClient.GptResult {
+        private fun GeminiResponse.toGptResult(requestedModelName: String): AiClient.GptResult {
             val responseError = error
             if (responseError != null) {
                 return AiClient.GptResult.Error(
@@ -161,7 +161,7 @@ class GeminiClient(
                 )
             }
 
-            val aiResponse = toAiResponse()
+            val aiResponse = toAiResponse(requestedModelName = requestedModelName)
             if (aiResponse.choices.isNotEmpty()) {
                 return AiClient.GptResult.Success(aiResponse)
             }
@@ -173,13 +173,14 @@ class GeminiClient(
                 finishReasons.joinToString(", ")
             }
             return AiClient.GptResult.Error(
-                AiClient.GptResult.ErrorReason.Unknown(
-                    "Gemini からテキストレスポンスが返されませんでした (finishReason: $finishReasonText)",
+                AiClient.GptResult.ErrorReason.EmptyResponse(
+                    message = "Gemini からテキストレスポンスが返されませんでした (finishReason: $finishReasonText)",
+                    usage = aiResponse.usage,
                 ),
             )
         }
 
-        private fun GeminiResponse.toAiResponse(): AiClient.AiResponse {
+        private fun GeminiResponse.toAiResponse(requestedModelName: String): AiClient.AiResponse {
             return AiClient.AiResponse(
                 choices = candidates.mapNotNull { candidate ->
                     val content = candidate.content ?: return@mapNotNull null
@@ -201,7 +202,24 @@ class GeminiClient(
                         ),
                     )
                 },
+                usage = usageMetadata?.let { metadata ->
+                    AiClient.AiResponse.Usage(
+                        modelName = resolveModelName(requestedModelName = requestedModelName),
+                        inputTokens = metadata.promptTokenCount ?: 0,
+                        cachedInputTokens = metadata.cachedContentTokenCount ?: 0,
+                        outputTokens = (metadata.candidatesTokenCount ?: 0) + (metadata.thoughtsTokenCount ?: 0),
+                    )
+                },
             )
+        }
+
+        private fun GeminiResponse.resolveModelName(requestedModelName: String): String {
+            // latest エイリアスは指す先のモデルが変わり、料金も変わる
+            return if (requestedModelName.endsWith("-latest")) {
+                modelVersion ?: requestedModelName
+            } else {
+                requestedModelName
+            }
         }
     }
 }

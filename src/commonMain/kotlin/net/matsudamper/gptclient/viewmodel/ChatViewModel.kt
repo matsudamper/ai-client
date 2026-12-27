@@ -42,6 +42,7 @@ import net.matsudamper.gptclient.room.entity.BuiltinProjectId
 import net.matsudamper.gptclient.room.entity.Chat
 import net.matsudamper.gptclient.room.entity.ChatRoom
 import net.matsudamper.gptclient.room.entity.ChatRoomId
+import net.matsudamper.gptclient.room.entity.ChatUsage
 import net.matsudamper.gptclient.room.entity.ProjectId
 import net.matsudamper.gptclient.ui.ChatListUiState
 import net.matsudamper.gptclient.ui.chat.ChatErrorMessageRetryComposableInterface
@@ -187,6 +188,7 @@ class ChatViewModel(
             modelInfo = null,
             enableSend = false,
             imageAttachmentBlocked = false,
+            usage = createUsageUiState(viewModelStateFlow.value),
         ),
     ).also { uiState ->
         viewModelScope.launch {
@@ -224,6 +226,13 @@ class ChatViewModel(
             }
         }
         viewModelScope.launch {
+            chatRoomIdFlow().collectLatest { roomId ->
+                appDatabase.chatUsageDao().get(chatRoomId = roomId.value).collectLatest { usages ->
+                    viewModelStateFlow.update { it.copy(usages = usages) }
+                }
+            }
+        }
+        viewModelScope.launch {
             viewModelStateFlow.collectLatest { viewModelState ->
                 uiState.update {
                     it.copy(
@@ -236,8 +245,7 @@ class ChatViewModel(
                                 }
 
                                 is ChatGptModel.Remote.Gemini -> {
-                                    val useBilling = room.useGeminiBillingKey ?: model.requireBillingKey
-                                    if (useBilling) "Billing Key" else null
+                                    if (usesGeminiBillingKey(room = room, model = model)) "Billing Key" else null
                                 }
 
                                 else -> null
@@ -305,6 +313,7 @@ class ChatViewModel(
                             }
                         },
                         errorDialogMessage = viewModelState.errorDialogMessage,
+                        usage = createUsageUiState(viewModelState),
                     )
                 }
             }
@@ -418,6 +427,23 @@ class ChatViewModel(
         return viewModelStateFlow
             .mapNotNull { it.roomInfo?.room?.id }
             .distinctUntilChanged()
+    }
+
+    private fun createUsageUiState(viewModelState: ViewModelState): ChatListUiState.Usage {
+        val room = viewModelState.roomInfo?.room
+        val model = room?.modelKey?.let(::findModel)
+        return CreateUsageUiStateUseCase().create(
+            usages = viewModelState.usages,
+            chats = viewModelState.chats,
+            model = model,
+            usesGeminiFreeKey = room != null &&
+                model is ChatGptModel.Remote.Gemini &&
+                !usesGeminiBillingKey(room = room, model = model),
+        )
+    }
+
+    private fun usesGeminiBillingKey(room: ChatRoom, model: ChatGptModel.Remote.Gemini): Boolean {
+        return room.useGeminiBillingKey ?: model.requireBillingKey
     }
 
     private fun cancelRequest() {
@@ -626,6 +652,7 @@ class ChatViewModel(
     private data class ViewModelState(
         val roomInfo: RoomInfo? = null,
         val chats: List<Chat> = listOf(),
+        val usages: List<ChatUsage> = listOf(),
         val selectedMedia: List<ChatFooterImage> = listOf(),
         val isMediaLoading: Boolean = false,
         /** Work の登録が完了して監視できるようになるまでの、実行中と同じ扱いにする期間 */
