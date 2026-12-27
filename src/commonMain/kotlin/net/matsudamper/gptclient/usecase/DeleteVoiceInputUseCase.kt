@@ -20,7 +20,10 @@ class DeleteVoiceInputUseCase(
     /** 録音や認識の途中のものは、処理の結果を失わないよう残す */
     suspend fun deleteAllFinished() {
         voiceInputDao.getAll().first()
-            .filter { voiceInput -> voiceInput.id != ProcessingVoiceInputStore.processingId.value }
-            .forEach { voiceInput -> delete(voiceInput) }
+            .forEach { voiceInput ->
+                // 他の項目を削除している間に録音が始まることがあるため、削除の直前に確かめる
+                val isProcessing = voiceInput.id == ProcessingVoiceInputStore.processingId.value
+                if (!isProcessing) delete(voiceInput)
+            }
     }
 }

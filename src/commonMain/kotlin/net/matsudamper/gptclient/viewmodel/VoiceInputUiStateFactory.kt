@@ -102,6 +102,7 @@ internal class VoiceInputUiStateFactory(
             Phase.Idle, Phase.Starting, Phase.Deleting -> {
                 VoiceInputUiState.Transcript.Editable(
                     textFieldState = textFieldState,
+                    readOnly = state.phase != Phase.Idle,
                     lockedEndIndex = state.current?.lock?.textEnd?.index ?: 0,
                     highlightStartIndex = state.lastInput?.textStart?.index
                         .takeIf { state.current?.textBeforeCorrection == null },

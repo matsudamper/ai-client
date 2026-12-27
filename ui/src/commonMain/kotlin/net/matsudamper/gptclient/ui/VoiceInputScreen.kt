@@ -125,6 +125,7 @@ data class VoiceInputUiState(
          */
         data class Editable(
             val textFieldState: TextFieldState,
+            val readOnly: Boolean,
             val lockedEndIndex: Int,
             val highlightStartIndex: Int?,
         ) : Transcript
@@ -412,6 +413,7 @@ private fun TranscriptArea(
                 BasicTextField(
                     modifier = contentModifier,
                     state = transcript.textFieldState,
+                    readOnly = transcript.readOnly,
                     textStyle = textStyle,
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     decorator = { innerTextField ->
@@ -725,6 +727,7 @@ internal fun VoiceInputScreenEditingPreviewContent(isDark: Boolean, keyboardVisi
             uiState = createPreviewUiState(
                 transcript = VoiceInputUiState.Transcript.Editable(
                     textFieldState = TextFieldState("おはようございます。明日の打ち合わせは10時からに変更になりました。資料は今日中に共有してください。"),
+                    readOnly = false,
                     lockedEndIndex = "おはようございます。".length,
                     highlightStartIndex = "おはようございます。明日の打ち合わせは10時からに変更になりました。".length,
                 ),

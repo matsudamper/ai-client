@@ -19,7 +19,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -77,7 +77,7 @@ class VoiceInputViewModel(
     }
 
     private val textFieldState = TextFieldState()
-    private val pendingSaves = Channel<TextSnapshot>(Channel.UNLIMITED)
+    private val pendingSaves = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     private val viewModelStateFlow = MutableStateFlow(ViewModelState())
     private var captureJob: Job? = null
     private var processingCancelRequest: CompletableDeferred<Unit>? = null
@@ -170,7 +170,7 @@ class VoiceInputViewModel(
             }
             saveCorrectionModelPreference()
         },
-        onOpenRecord = { record -> openRecord(record) },
+        onOpenRecord = { record -> openRecord(record.id) },
         onDeleteRecord = { record -> deleteRecord(record) },
     )
 
@@ -191,15 +191,7 @@ class VoiceInputViewModel(
             }
         }
         viewModelScope.launch {
-            for (snapshot in pendingSaves) {
-                voiceInputDao.updateText(
-                    id = snapshot.id.value,
-                    text = snapshot.text,
-                    textBeforeCorrection = snapshot.textBeforeCorrection,
-                    lockedTextLength = snapshot.lockedTextLength,
-                    lockedPcmByteCount = snapshot.lockedPcmByteCount,
-                )
-            }
+            for (save in pendingSaves) save()
         }
         viewModelScope.launch {
             snapshotFlow { textFieldState.text.toString() }.collect { text ->
@@ -260,10 +252,7 @@ class VoiceInputViewModel(
             leaveCurrentRecord()
             return
         }
-        viewModelScope.launch {
-            val record = voiceInputDao.get(voiceInputId.value) ?: return@launch
-            openRecord(record)
-        }
+        openRecord(voiceInputId)
     }
 
     override fun onCleared() {
@@ -379,7 +368,9 @@ class VoiceInputViewModel(
 
     /** 手入力と録音のどちらから始めても、作られる音声入力が 1 つになるようにする */
     private suspend fun getOrCreateCurrentRecord(): CurrentRecord = recordCreationMutex.withLock {
-        viewModelStateFlow.value.current ?: createRecord().also { created ->
+        viewModelStateFlow.value.current ?: createRecord().let { created ->
+            created.copy(lock = created.lock.follow(textFieldState.text.toString()))
+        }.also { created ->
             viewModelStateFlow.update { it.copy(current = created) }
         }
     }
@@ -411,7 +402,11 @@ class VoiceInputViewModel(
             withContext(Dispatchers.IO) {
                 WavFileWriter(audioStorage.resolve(audioFileName)).use { writer ->
                     audioRecorder.record()
-                        .takeWhile { !viewModelStateFlow.value.stopRequested }
+                        .transformWhile { pcm ->
+                            // 停止した時点までの音声が欠けないよう、最後に届いた分も保存する
+                            emit(pcm)
+                            !viewModelStateFlow.value.stopRequested
+                        }
                         .collect { pcm ->
                             writer.write(pcm)
                             liveAudio.trySend(pcm)
@@ -612,6 +607,7 @@ class VoiceInputViewModel(
             )
         }
         saveCurrentText()
+        viewModelScope.launch { saveSummaryIfAbsent(text) }
     }
 
     private fun undoLock() {
@@ -643,19 +639,31 @@ class VoiceInputViewModel(
         }
     }
 
-    private fun openRecord(record: VoiceInput) {
+    private fun openRecord(id: VoiceInputId) {
         val state = viewModelStateFlow.value
-        if (state.phase != Phase.Idle || state.current?.id == record.id) return
+        if (state.phase != Phase.Idle || state.current?.id == id) return
         leaveCurrentRecord()
+        viewModelScope.launch {
+            // 直前の編集が保存される前の古い文章を読み込むと、その文章で上書きしてしまう
+            awaitPendingSaves()
+            val record = voiceInputDao.get(id.value) ?: return@launch
+            val latestState = viewModelStateFlow.value
+            if (latestState.phase == Phase.Idle && latestState.current == null) showRecord(record)
+        }
+    }
+
+    private fun showRecord(record: VoiceInput) {
+        val audioPcmByteCount = audioStorage.getPcmByteCount(record.audioFileName)
         viewModelStateFlow.update {
             it.copy(
                 current = CurrentRecord(
                     id = record.id,
                     audioFileName = record.audioFileName,
-                    audioPcmByteCount = audioStorage.getPcmByteCount(record.audioFileName),
+                    audioPcmByteCount = audioPcmByteCount,
                     textBeforeCorrection = record.textBeforeCorrection,
                     lock = VoiceInputLock(
-                        pcmByteCount = record.lockedPcmByteCount,
+                        // 音声はバックアップの対象外のため、復元した端末では記録より短いことがある
+                        pcmByteCount = record.lockedPcmByteCount.coerceAtMost(audioPcmByteCount),
                         textEnd = TextBoundary(index = record.lockedTextLength, text = record.text),
                     ),
                 ),
@@ -740,15 +748,21 @@ class VoiceInputViewModel(
         val state = viewModelStateFlow.value
         val current = state.current ?: return
         val text = getDisplayedText()
-        pendingSaves.trySend(
-            TextSnapshot(
-                id = current.id,
+        pendingSaves.trySend {
+            voiceInputDao.updateText(
+                id = current.id.value,
                 text = text,
                 textBeforeCorrection = current.textBeforeCorrection,
                 lockedTextLength = current.lock.follow(text).textEnd.index,
                 lockedPcmByteCount = current.lock.pcmByteCount,
-            ),
-        )
+            )
+        }
+    }
+
+    private suspend fun awaitPendingSaves() {
+        val saved = CompletableDeferred<Unit>()
+        pendingSaves.send { saved.complete(Unit) }
+        saved.await()
     }
 
     private fun getDisplayedText(): String {
@@ -784,14 +798,6 @@ class VoiceInputViewModel(
     private fun updateCurrent(block: (CurrentRecord) -> CurrentRecord) {
         viewModelStateFlow.update { state -> state.copy(current = state.current?.let(block)) }
     }
-
-    private data class TextSnapshot(
-        val id: VoiceInputId,
-        val text: String,
-        val textBeforeCorrection: String?,
-        val lockedTextLength: Int,
-        val lockedPcmByteCount: Long,
-    )
 
     internal data class CurrentRecord(
         val id: VoiceInputId,
