@@ -49,11 +49,7 @@ class MainActivity : ComponentActivity() {
             requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
-        // 画面の回転などで Activity が再生成されると、同じ Intent がもう一度渡される
-        if (!intent.getBooleanExtra(EXTRA_LAUNCH_NAVIGATION_HANDLED, false)) {
-            launchNavigationRequestState.value = createLaunchNavigationRequest(intent)
-            intent.putExtra(EXTRA_LAUNCH_NAVIGATION_HANDLED, true)
-        }
+        requestLaunchNavigation(intent)
 
         setContent {
             App(
@@ -66,7 +62,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        requestLaunchNavigation(intent)
+    }
+
+    /** 画面の回転などで Activity が再生成されると、同じ Intent がもう一度渡されるため、処理済みの印を付ける */
+    private fun requestLaunchNavigation(intent: Intent) {
+        if (intent.getBooleanExtra(EXTRA_LAUNCH_NAVIGATION_HANDLED, false)) return
         launchNavigationRequestState.value = createLaunchNavigationRequest(intent)
+        intent.putExtra(EXTRA_LAUNCH_NAVIGATION_HANDLED, true)
     }
 
     private fun createLaunchNavigationRequest(intent: Intent): LaunchNavigationRequest {
