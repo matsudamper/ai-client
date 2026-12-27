@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -256,7 +255,9 @@ private fun FooterTextSection(
                     .fillMaxHeight()
                     .weight(1f),
                 state = textFieldState,
-                textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 decorator = {
                     Box(contentAlignment = Alignment.CenterStart) {
