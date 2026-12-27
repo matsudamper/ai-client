@@ -59,6 +59,7 @@ data class ChatListUiState(
     val errorDialogMessage: String?,
     val enableSend: Boolean,
     val imageAttachmentBlocked: Boolean,
+    val addImageButtonEnabled: Boolean,
     val listener: Listener,
 ) {
     data class ModelInfo(val modelName: String, val description: String?)
@@ -182,6 +183,7 @@ public fun ChatList(
                     },
                     enableSend = uiState.enableSend && state.text.isNotEmpty(),
                     imageAttachmentBlocked = uiState.imageAttachmentBlocked,
+                    addImageButtonEnabled = uiState.addImageButtonEnabled,
                 )
             }
         }
@@ -209,7 +211,7 @@ private fun InitialScrollToEndEffect(
 }
 
 @Composable
-internal fun ChatListPreviewContent(isDark: Boolean) {
+internal fun ChatListPreviewContent(isDark: Boolean, addImageButtonEnabled: Boolean) {
     AppTheme(isDark = isDark) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
@@ -235,6 +237,7 @@ internal fun ChatListPreviewContent(isDark: Boolean) {
                     errorDialogMessage = null,
                     enableSend = true,
                     imageAttachmentBlocked = false,
+                    addImageButtonEnabled = addImageButtonEnabled,
                     listener = object : ChatListUiState.Listener {
                         override fun onClickImage() = Unit
                         override fun onClickVoice() = Unit

@@ -34,6 +34,12 @@ private fun ChatMessagesPreviewContent(isDark: Boolean) {
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier,
                 )
+                ChatErrorMessageComposableInterface(
+                    message = AnnotatedString("画像を読み込めないため、このチャットには送信できません"),
+                ).Content(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier,
+                )
                 ChatErrorMessageRetryComposableInterface(
                     message = AnnotatedString("リクエストに失敗しました"),
                     retry = { },

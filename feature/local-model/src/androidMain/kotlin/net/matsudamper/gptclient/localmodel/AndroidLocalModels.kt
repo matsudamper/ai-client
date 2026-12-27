@@ -46,6 +46,12 @@ internal data class AndroidLocalModel(
             ModelCapability.ResolveFromModelInfo -> 0
         }
 
+    /**
+     * ML Kit は会話全体を1つのプロンプトとして送り、画像を1枚しか添付できない。
+     */
+    private val supportsFollowUpImage: Boolean
+        get() = providerId != LocalModelProviderId.MlKitPrompt
+
     fun toDefinition(): LocalModelDefinition =
         toDefinition(
             resolvedDisplayName = displayName,
@@ -71,6 +77,7 @@ internal data class AndroidLocalModel(
             enableImage = enableImage.toBoolean(),
             supportedImageMimeTypes = supportedImageMimeTypes,
             maxImageCount = maxImageCount,
+            supportsFollowUpImage = supportsFollowUpImage,
             defaultToken = defaultToken,
             supportsThinking = supportsThinking.toBoolean(),
             canDelete = canDelete,

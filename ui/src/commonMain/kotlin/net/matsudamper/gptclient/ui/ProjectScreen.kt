@@ -374,6 +374,7 @@ fun ProjectScreen(
                     visibleMediaLoading = uiState.visibleMediaLoading,
                     enableSend = uiState.enableSend,
                     imageAttachmentBlocked = uiState.imageAttachmentBlocked,
+                    addImageButtonEnabled = true,
                     onClickSend = {
                         val sent = uiState.listener.send(state.text.toString())
                         if (sent) {

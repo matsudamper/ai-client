@@ -19,6 +19,14 @@ class AppNavigator(private val backStack: SnapshotStateList<Navigator>) {
         backStack.add(route)
     }
 
+    fun closeChats() {
+        if (backStack.lastOrNull() is Navigator.Chat) {
+            navigateToStart()
+        } else {
+            backStack.removeAll { it is Navigator.Chat }
+        }
+    }
+
     fun popBackStack() {
         if (backStack.size > 1) {
             backStack.removeLast()

@@ -30,6 +30,13 @@ class DesktopPlatformRequest : PlatformRequest {
         }
     }
 
+    override suspend fun isImageReadable(uri: String): Boolean {
+        return withContext(Dispatchers.IO) {
+            val file = File(uri)
+            file.isFile && file.canRead() && file.toMimeType() != null
+        }
+    }
+
     override fun openLink(url: String) {
         if (Desktop.isDesktopSupported()) {
             Desktop.getDesktop().browse(URI(url))
