@@ -33,6 +33,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -88,7 +89,7 @@ import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Share2
 import compose.icons.feathericons.Square
 import compose.icons.feathericons.Trash2
-import net.matsudamper.gptclient.ui.component.ModelSelectorBar
+import net.matsudamper.gptclient.ui.component.ModelSelectorDialog
 import net.matsudamper.gptclient.ui.component.ModelSelectorUiState
 
 private val HorizontalPadding = 12.dp
@@ -245,6 +246,15 @@ private fun VoiceInputScreen(
         }
     }
 
+    var visibleCorrectionModelDialog by remember { mutableStateOf(false) }
+    if (visibleCorrectionModelDialog) {
+        ModelSelectorDialog(
+            title = "文章の修正に使うモデル",
+            uiState = uiState.correctionModelSelector,
+            onDismiss = { visibleCorrectionModelDialog = false },
+        )
+    }
+
     Scaffold(
         modifier = modifier.imePadding(),
         topBar = {
@@ -270,7 +280,11 @@ private fun VoiceInputScreen(
                     IconButton(onClick = { visibleHistory = true }) {
                         Icon(imageVector = FeatherIcons.Clock, contentDescription = "録音履歴")
                     }
-                    OptionMenu(audioCompressions = uiState.audioCompressions)
+                    OptionMenu(
+                        correctionModelName = uiState.correctionModelSelector.selectedModelName,
+                        audioCompressions = uiState.audioCompressions,
+                        onClickCorrectionModel = { visibleCorrectionModelDialog = true },
+                    )
                 },
             )
         },
@@ -302,45 +316,37 @@ private fun VoiceInputScreen(
                 uiState = uiState,
             )
             if (!keyboardVisible) {
-                Column(
+                Row(
                     modifier = Modifier
                         .align(Alignment.End)
-                        .widthIn(max = ControlsMaxWidth),
+                        .widthIn(max = ControlsMaxWidth)
+                        .fillMaxWidth()
+                        .padding(horizontal = HorizontalPadding, vertical = 8.dp)
+                        .height(ControlButtonHeight),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    ModelSelectorBar(
-                        modifier = Modifier.fillMaxWidth(),
-                        uiState = uiState.correctionModelSelector,
+                    RecordButton(
+                        modifier = Modifier.weight(1f),
+                        recordButton = uiState.recordButton,
+                        recognitionMethods = uiState.recognitionMethods,
+                        recognitionMethodMenuEnabled = uiState.recognitionMethodMenuEnabled,
+                        onClick = { uiState.listener.onClickRecord() },
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = HorizontalPadding, vertical = 8.dp)
-                            .height(ControlButtonHeight),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    FilledTonalButton(
+                        modifier = Modifier.fillMaxHeight(),
+                        onClick = { uiState.listener.onClickCorrect() },
+                        enabled = uiState.correctButtonEnabled,
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                     ) {
-                        RecordButton(
-                            modifier = Modifier.weight(1f),
-                            recordButton = uiState.recordButton,
-                            recognitionMethods = uiState.recognitionMethods,
-                            recognitionMethodMenuEnabled = uiState.recognitionMethodMenuEnabled,
-                            onClick = { uiState.listener.onClickRecord() },
-                        )
-                        FilledTonalButton(
-                            modifier = Modifier.fillMaxHeight(),
-                            onClick = { uiState.listener.onClickCorrect() },
-                            enabled = uiState.correctButtonEnabled,
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                        ) {
-                            Text("修正")
-                        }
-                        Button(
-                            modifier = Modifier.fillMaxHeight(),
-                            onClick = { uiState.listener.onClickLock() },
-                            enabled = uiState.lockButtonEnabled,
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                        ) {
-                            Text("確定")
-                        }
+                        Text("修正")
+                    }
+                    Button(
+                        modifier = Modifier.fillMaxHeight(),
+                        onClick = { uiState.listener.onClickLock() },
+                        enabled = uiState.lockButtonEnabled,
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                    ) {
+                        Text("確定")
                     }
                 }
             }
@@ -349,7 +355,11 @@ private fun VoiceInputScreen(
 }
 
 @Composable
-private fun OptionMenu(audioCompressions: List<VoiceInputUiState.AudioCompression>) {
+private fun OptionMenu(
+    correctionModelName: String,
+    audioCompressions: List<VoiceInputUiState.AudioCompression>,
+    onClickCorrectionModel: () -> Unit,
+) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
@@ -359,7 +369,19 @@ private fun OptionMenu(audioCompressions: List<VoiceInputUiState.AudioCompressio
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 2)) {
+                DropdownMenuItem(
+                    onClick = {
+                        expanded = false
+                        onClickCorrectionModel()
+                    },
+                    text = { Text("文章の修正に使うモデル") },
+                    shape = MenuDefaults.standaloneItemShape,
+                    supportingText = { Text(correctionModelName) },
+                )
+            }
+            Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
                 MenuDefaults.DropdownMenuGroupLabel {
                     Text("修正と一括認識で送る音声の圧縮")
                 }
