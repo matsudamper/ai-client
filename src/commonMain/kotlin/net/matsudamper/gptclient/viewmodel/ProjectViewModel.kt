@@ -244,6 +244,10 @@ class ProjectViewModel(
     val uiStateFlow: StateFlow<ProjectUiState> = MutableStateFlow(
         ProjectUiState(
             projectName = navigator.title,
+            menuButtonVisible = when (navigator.type) {
+                is Navigator.Project.ProjectType.Builtin -> false
+                is Navigator.Project.ProjectType.Project -> true
+            },
             chatRoomsState = ProjectUiState.ChatRoomsState.Loading,
             visibleMediaLoading = false,
             selectedMedia = listOf(),
@@ -504,6 +508,7 @@ class ProjectViewModel(
             localModelDefs = viewModelStateFlow.value.localModelDefs,
             geminiBillingKeyOverrideSelectionKeys = viewModelStateFlow.value.geminiBillingKeyOverrideSelectionKeys,
             requiresImage = requiresImage,
+            requiresAudio = false,
             onChangeGeminiBillingKey = { selectionKey, enabled ->
                 viewModelStateFlow.update { state ->
                     val keys = state.geminiBillingKeyOverrideSelectionKeys

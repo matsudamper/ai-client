@@ -37,8 +37,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
@@ -47,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
@@ -55,10 +52,12 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Calendar
 import compose.icons.feathericons.CreditCard
 import compose.icons.feathericons.Menu
+import compose.icons.feathericons.Mic
 import net.matsudamper.gptclient.ui.component.ChatFooter
 import net.matsudamper.gptclient.ui.component.ChatFooterImage
 import net.matsudamper.gptclient.ui.component.ModelSelectorBar
 import net.matsudamper.gptclient.ui.component.ModelSelectorUiState
+import net.matsudamper.gptclient.ui.theme.AppTheme
 
 sealed interface NewChatTestTag {
     object Root : NewChatTestTag
@@ -104,6 +103,7 @@ public data class NewChatUiState(
             Calendar,
             Card,
             Emoji,
+            VoiceInput,
             Favorite,
         }
 
@@ -151,7 +151,9 @@ public fun NewChat(
                             modifier = Modifier.fillMaxWidth()
                                 .padding(8.dp),
                             state = state,
-                            textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         )
                     }
@@ -262,6 +264,13 @@ public fun NewChat(
                                             )
                                         }
 
+                                        NewChatUiState.Project.Icon.VoiceInput -> {
+                                            Icon(
+                                                imageVector = FeatherIcons.Mic,
+                                                contentDescription = null,
+                                            )
+                                        }
+
                                         NewChatUiState.Project.Icon.Emoji -> {
                                             Text(
                                                 text = "☺️",
@@ -318,6 +327,7 @@ public fun NewChat(
                         visibleMediaLoading = uiState.visibleMediaLoading,
                         enableSend = uiState.enableSend && state.text.isNotBlank(),
                         imageAttachmentBlocked = uiState.imageAttachmentBlocked,
+                        addImageButtonEnabled = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -353,9 +363,7 @@ private fun ProjectScreen(
 
 @Composable
 internal fun NewChatPreviewContent(isDark: Boolean) {
-    MaterialTheme(
-        colorScheme = if (isDark) darkColorScheme() else lightColorScheme(),
-    ) {
+    AppTheme(isDark = isDark) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
         ) {

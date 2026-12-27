@@ -19,6 +19,7 @@ import net.matsudamper.gptclient.entity.ChatGptModel
 import net.matsudamper.gptclient.entity.Emoji
 import net.matsudamper.gptclient.entity.ImageAttachmentValidation
 import net.matsudamper.gptclient.entity.Money
+import net.matsudamper.gptclient.entity.VoiceInput
 import net.matsudamper.gptclient.entity.errorMessage
 import net.matsudamper.gptclient.entity.getProjectTitle
 import net.matsudamper.gptclient.entity.isImageAttachmentAllowed
@@ -79,6 +80,15 @@ class NewChatViewModel(
             listener = object : NewChatUiState.Project.Listener {
                 override fun onClick() {
                     appNavigator.navigate(Navigator.Project(title = BuiltinProjectId.Emoji.getProjectTitle(), type = Navigator.Project.ProjectType.Builtin(BuiltinProjectId.Emoji)))
+                }
+            },
+        ),
+        NewChatUiState.Project(
+            name = BuiltinProjectId.VoiceInput.getProjectTitle(),
+            icon = NewChatUiState.Project.Icon.VoiceInput,
+            listener = object : NewChatUiState.Project.Listener {
+                override fun onClick() {
+                    appNavigator.navigate(Navigator.VoiceInput.create(voiceInputId = null))
                 }
             },
         ),
@@ -223,6 +233,7 @@ class NewChatViewModel(
             },
             { selectionKey, enabled -> GeminiBillingKeyOverrideStore.setEnabled(selectionKey, enabled) },
             requiresImage = false,
+            requiresAudio = false,
         )
     }
 

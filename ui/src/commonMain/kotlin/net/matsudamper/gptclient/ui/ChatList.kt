@@ -32,8 +32,6 @@ import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +57,7 @@ import net.matsudamper.gptclient.ui.chat.LoadingMessageComposableInterface
 import net.matsudamper.gptclient.ui.chat.TextMessageComposableInterface
 import net.matsudamper.gptclient.ui.component.ChatFooter
 import net.matsudamper.gptclient.ui.component.ChatFooterImage
+import net.matsudamper.gptclient.ui.theme.AppTheme
 
 data class ChatListUiState(
     val items: List<Message>,
@@ -69,6 +68,7 @@ data class ChatListUiState(
     val errorDialogMessage: String?,
     val enableSend: Boolean,
     val imageAttachmentBlocked: Boolean,
+    val addImageButtonEnabled: Boolean,
     val listener: Listener,
 ) {
     data class ModelInfo(val modelName: String, val description: String?)
@@ -216,6 +216,7 @@ public fun ChatList(
                     },
                     enableSend = uiState.enableSend && state.text.isNotEmpty(),
                     imageAttachmentBlocked = uiState.imageAttachmentBlocked,
+                    addImageButtonEnabled = uiState.addImageButtonEnabled,
                 )
             }
         }
@@ -325,10 +326,8 @@ private suspend fun LazyListState.animateScrollToRevealItem(index: Int) {
 }
 
 @Composable
-internal fun ChatListPreviewContent(isDark: Boolean) {
-    MaterialTheme(
-        colorScheme = if (isDark) darkColorScheme() else lightColorScheme(),
-    ) {
+internal fun ChatListPreviewContent(isDark: Boolean, addImageButtonEnabled: Boolean) {
+    AppTheme(isDark = isDark) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
         ) {
@@ -353,6 +352,7 @@ internal fun ChatListPreviewContent(isDark: Boolean) {
                     errorDialogMessage = null,
                     enableSend = true,
                     imageAttachmentBlocked = false,
+                    addImageButtonEnabled = addImageButtonEnabled,
                     listener = object : ChatListUiState.Listener {
                         override fun onClickImage() = Unit
                         override fun onClickVoice() = Unit
