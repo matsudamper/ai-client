@@ -21,7 +21,9 @@ interface VoiceInputDao {
         """
         UPDATE voice_input
         SET text = :text,
-            text_before_correction = :textBeforeCorrection
+            text_before_correction = :textBeforeCorrection,
+            locked_text_length = :lockedTextLength,
+            locked_pcm_byte_count = :lockedPcmByteCount
         WHERE id = :id
         """,
     )
@@ -29,6 +31,8 @@ interface VoiceInputDao {
         id: Long,
         text: String,
         textBeforeCorrection: String?,
+        lockedTextLength: Int,
+        lockedPcmByteCount: Long,
     )
 
     @Query("UPDATE voice_input SET summary = :summary WHERE id = :id AND summary IS NULL")

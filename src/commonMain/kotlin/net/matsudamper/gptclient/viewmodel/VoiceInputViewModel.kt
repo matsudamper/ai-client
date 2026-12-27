@@ -107,6 +107,14 @@ class VoiceInputViewModel(
             correct()
         }
 
+        override fun onClickLock() {
+            lock()
+        }
+
+        override fun onClickUndoLock() {
+            undoLock()
+        }
+
         override fun onClickCancelProcessing() {
             cancelProcessing()
         }
@@ -181,6 +189,8 @@ class VoiceInputViewModel(
                     id = snapshot.id.value,
                     text = snapshot.text,
                     textBeforeCorrection = snapshot.textBeforeCorrection,
+                    lockedTextLength = snapshot.lockedTextLength,
+                    lockedPcmByteCount = snapshot.lockedPcmByteCount,
                 )
             }
         }
@@ -190,6 +200,7 @@ class VoiceInputViewModel(
                     val editing = state.phase == Phase.Idle && state.current?.textBeforeCorrection == null
                     state.copy(
                         editableTextBlank = text.isBlank(),
+                        current = state.current?.let { it.copy(lock = it.lock.follow(text)) },
                         lastInput = if (editing) state.lastInput?.follow(text) else state.lastInput,
                     )
                 }
@@ -344,9 +355,9 @@ class VoiceInputViewModel(
             it.copy(
                 lastInput = LastVoiceInput(
                     startPcmByte = startPcmByte,
-                    startTextIndex = precedingText.length,
-                    text = it.confirmedText,
+                    textStart = TextBoundary(index = precedingText.length, text = it.confirmedText),
                 ),
+                lockBeforeLast = null,
             )
         }
         // 録音前の状態へ戻すと、追加した内容が失われる
@@ -369,6 +380,8 @@ class VoiceInputViewModel(
                 text = "",
                 summary = null,
                 textBeforeCorrection = null,
+                lockedTextLength = 0,
+                lockedPcmByteCount = 0,
                 createdAt = Instant.now(),
             ),
         ).let(::VoiceInputId)
@@ -377,6 +390,7 @@ class VoiceInputViewModel(
             audioFileName = audioFileName,
             audioPcmByteCount = 0,
             textBeforeCorrection = null,
+            lock = VoiceInputLock.None,
         )
     }
 
@@ -510,12 +524,20 @@ class VoiceInputViewModel(
         originalText: String,
     ) {
         try {
-            val correctedText = GeminiTranscriptCorrector(apiKey = apiKey, model = model).correct(
-                audioFile = audioStorage.resolve(current.audioFileName),
-                transcript = originalText,
-            )
+            val lock = current.lock.follow(originalText)
+            val targetText = lock.textEnd.textAfter
+            val correctedText = audioStorage.useSegment(
+                fileName = current.audioFileName,
+                startPcmByte = lock.pcmByteCount,
+            ) { segmentFile ->
+                GeminiTranscriptCorrector(apiKey = apiKey, model = model).correct(
+                    audioFile = segmentFile,
+                    transcript = targetText.trim(),
+                )
+            }
             currentCoroutineContext().ensureActive()
-            viewModelStateFlow.update { it.copy(confirmedText = correctedText) }
+            val separator = targetText.takeWhile { it.isWhitespace() }
+            viewModelStateFlow.update { it.copy(confirmedText = lock.textEnd.textBefore + separator + correctedText) }
             updateCurrent { it.copy(textBeforeCorrection = originalText) }
         } catch (e: CancellationException) {
             throw e
@@ -551,13 +573,44 @@ class VoiceInputViewModel(
         saveCurrentText()
     }
 
+    /** ここまでの文章と音声を、これ以降の文章修正の対象から外す */
+    private fun lock() {
+        val state = viewModelStateFlow.value
+        val current = state.current ?: return
+        if (state.phase != Phase.Idle) return
+        val text = textFieldState.text.toString()
+        viewModelStateFlow.update {
+            it.copy(
+                current = current.copy(
+                    textBeforeCorrection = null,
+                    lock = VoiceInputLock(
+                        pcmByteCount = current.audioPcmByteCount,
+                        textEnd = TextBoundary(index = text.length, text = text),
+                    ),
+                ),
+                lastInput = null,
+                lockBeforeLast = current.lock,
+            )
+        }
+        saveCurrentText()
+    }
+
+    private fun undoLock() {
+        val state = viewModelStateFlow.value
+        val lockBeforeLast = state.lockBeforeLast ?: return
+        if (state.phase != Phase.Idle) return
+        updateCurrent { it.copy(lock = lockBeforeLast.follow(textFieldState.text.toString())) }
+        viewModelStateFlow.update { it.copy(lockBeforeLast = null) }
+        saveCurrentText()
+    }
+
     /** 最後の録音で追加した文章と音声だけを消す */
     private fun deleteLastInput() {
         val state = viewModelStateFlow.value
         val current = state.current ?: return
         val lastInput = state.lastInput?.follow(textFieldState.text.toString()) ?: return
         if (state.phase != Phase.Idle || current.textBeforeCorrection != null) return
-        val remainingText = lastInput.getTextWithoutInput()
+        val remainingText = lastInput.textStart.textBefore
         if (lastInput.startPcmByte == 0L && remainingText.isBlank()) {
             state.records.firstOrNull { it.id == current.id }?.let { record -> deleteRecord(record) }
             return
@@ -582,8 +635,13 @@ class VoiceInputViewModel(
                     audioFileName = record.audioFileName,
                     audioPcmByteCount = audioStorage.getPcmByteCount(record.audioFileName),
                     textBeforeCorrection = record.textBeforeCorrection,
+                    lock = VoiceInputLock(
+                        pcmByteCount = record.lockedPcmByteCount,
+                        textEnd = TextBoundary(index = record.lockedTextLength, text = record.text),
+                    ),
                 ),
                 lastInput = null,
+                lockBeforeLast = null,
                 errorMessage = null,
             )
         }
@@ -628,7 +686,7 @@ class VoiceInputViewModel(
     }
 
     private fun closeCurrentRecord() {
-        viewModelStateFlow.update { it.copy(current = null, lastInput = null, errorMessage = null) }
+        viewModelStateFlow.update { it.copy(current = null, lastInput = null, lockBeforeLast = null, errorMessage = null) }
         textFieldState.setTextAndPlaceCursorAtEnd("")
     }
 
@@ -662,11 +720,14 @@ class VoiceInputViewModel(
     private fun saveCurrentText() {
         val state = viewModelStateFlow.value
         val current = state.current ?: return
+        val text = getDisplayedText()
         pendingSaves.trySend(
             TextSnapshot(
                 id = current.id,
-                text = getDisplayedText(),
+                text = text,
                 textBeforeCorrection = current.textBeforeCorrection,
+                lockedTextLength = current.lock.follow(text).textEnd.index,
+                lockedPcmByteCount = current.lock.pcmByteCount,
             ),
         )
     }
@@ -702,6 +763,8 @@ class VoiceInputViewModel(
         val id: VoiceInputId,
         val text: String,
         val textBeforeCorrection: String?,
+        val lockedTextLength: Int,
+        val lockedPcmByteCount: Long,
     )
 
     internal data class CurrentRecord(
@@ -709,6 +772,7 @@ class VoiceInputViewModel(
         val audioFileName: String,
         val audioPcmByteCount: Long,
         val textBeforeCorrection: String?,
+        val lock: VoiceInputLock,
     )
 
     internal enum class Phase {
@@ -730,6 +794,7 @@ class VoiceInputViewModel(
         val confirmedText: String = "",
         val interimText: String = "",
         val lastInput: LastVoiceInput? = null,
+        val lockBeforeLast: VoiceInputLock? = null,
         val editableTextBlank: Boolean = true,
         val stopRequested: Boolean = false,
         val recordingDurationMillis: Long = 0,

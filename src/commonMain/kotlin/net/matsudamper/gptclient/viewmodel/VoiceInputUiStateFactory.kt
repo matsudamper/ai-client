@@ -25,6 +25,7 @@ internal class VoiceInputUiStateFactory(
     fun create(state: ViewModelState): VoiceInputUiState {
         val idle = state.phase == Phase.Idle
         val current = state.current
+        val hasUnlockedText = current != null && current.lock.textEnd.textAfter.isNotBlank()
         val displayedTextBlank = when (state.phase) {
             Phase.Idle, Phase.Starting, Phase.Deleting -> state.editableTextBlank
             Phase.Recording, Phase.Finalizing, Phase.Recognizing, Phase.Correcting -> state.confirmedText.isBlank()
@@ -54,9 +55,11 @@ internal class VoiceInputUiStateFactory(
                 !idle -> null
                 current?.textBeforeCorrection != null -> VoiceInputUiState.RevertButton.UndoCorrection
                 state.lastInput != null -> VoiceInputUiState.RevertButton.DeleteLastInput
+                state.lockBeforeLast != null -> VoiceInputUiState.RevertButton.UndoLock
                 else -> null
             },
-            correctButtonEnabled = idle && current != null && current.audioPcmByteCount > 0 && !state.editableTextBlank,
+            lockButtonEnabled = idle && hasUnlockedText,
+            correctButtonEnabled = idle && hasUnlockedText && current.audioPcmByteCount > current.lock.pcmByteCount,
             correctionModelSelector = ModelSelectorStateFactory.create(
                 selectedModel = state.correctionModel,
                 activeLocalModelKeys = setOf(),
@@ -89,12 +92,14 @@ internal class VoiceInputUiStateFactory(
             Phase.Idle, Phase.Starting, Phase.Deleting -> {
                 VoiceInputUiState.Transcript.Editable(
                     textFieldState = textFieldState,
-                    highlightStartIndex = state.lastInput?.startTextIndex
+                    lockedEndIndex = state.current?.lock?.textEnd?.index ?: 0,
+                    highlightStartIndex = state.lastInput?.textStart?.index
                         .takeIf { state.current?.textBeforeCorrection == null },
                 )
             }
 
             Phase.Recording, Phase.Finalizing, Phase.Recognizing, Phase.Correcting -> VoiceInputUiState.Transcript.Recognizing(
+                lockedEndIndex = state.current?.lock?.textEnd?.index ?: 0,
                 confirmedText = state.confirmedText,
                 unconfirmedText = state.interimText,
             )

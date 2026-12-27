@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -57,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
@@ -76,7 +78,8 @@ import compose.icons.feathericons.Trash2
 import net.matsudamper.gptclient.ui.component.ModelSelectorBar
 import net.matsudamper.gptclient.ui.component.ModelSelectorUiState
 
-private const val HIGHLIGHT_ALPHA = 0.2f
+private const val HIGHLIGHT_ALPHA = 0.25f
+private val LockedHighlightBaseColor = Color(0xFF4CAF50)
 
 data class VoiceInputUiState(
     val recognitionMethods: List<RecognitionMethod>,
@@ -90,6 +93,7 @@ data class VoiceInputUiState(
     val copyButtonEnabled: Boolean,
     /** null の間はボタンを表示しない */
     val revertButton: RevertButton?,
+    val lockButtonEnabled: Boolean,
     val correctButtonEnabled: Boolean,
     val correctionModelSelector: ModelSelectorUiState,
     val history: List<HistoryItem>,
@@ -103,13 +107,22 @@ data class VoiceInputUiState(
     )
 
     sealed interface Transcript {
-        /** @property highlightStartIndex ここから末尾までを強調する。null の場合は強調しない */
+        /**
+         * @property lockedEndIndex 先頭からここまでを、確定した文章として強調する
+         * @property highlightStartIndex ここから末尾までを、直前の入力として強調する。null の場合は強調しない
+         */
         data class Editable(
             val textFieldState: TextFieldState,
+            val lockedEndIndex: Int,
             val highlightStartIndex: Int?,
         ) : Transcript
 
-        data class Recognizing(val confirmedText: String, val unconfirmedText: String) : Transcript
+        /** @property lockedEndIndex 先頭からここまでを、確定した文章として強調する */
+        data class Recognizing(
+            val lockedEndIndex: Int,
+            val confirmedText: String,
+            val unconfirmedText: String,
+        ) : Transcript
     }
 
     data class Status(val text: String, val progressVisible: Boolean, val cancelButtonVisible: Boolean)
@@ -117,6 +130,7 @@ data class VoiceInputUiState(
     enum class RevertButton {
         UndoCorrection,
         DeleteLastInput,
+        UndoLock,
     }
 
     sealed interface RecordButton {
@@ -147,6 +161,8 @@ data class VoiceInputUiState(
         fun onErrorMessageShown()
         fun onClickNew()
         fun onClickCorrect()
+        fun onClickLock()
+        fun onClickUndoLock()
         fun onClickCancelProcessing()
         fun onClickUndo()
         fun onClickDeleteLastInput()
@@ -276,13 +292,24 @@ private fun VoiceInputScreen(
                         Text("修正")
                     }
                 }
-                RecordButton(
+                Box(
                     modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
+                        .fillMaxWidth()
                         .padding(vertical = 8.dp),
-                    recordButton = uiState.recordButton,
-                    onClick = { uiState.listener.onClickRecord() },
-                )
+                ) {
+                    RecordButton(
+                        modifier = Modifier.align(Alignment.Center),
+                        recordButton = uiState.recordButton,
+                        onClick = { uiState.listener.onClickRecord() },
+                    )
+                    OutlinedButton(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        onClick = { uiState.listener.onClickLock() },
+                        enabled = uiState.lockButtonEnabled,
+                    ) {
+                        Text("確定")
+                    }
+                }
             }
         }
     }
@@ -314,6 +341,7 @@ private fun TranscriptArea(
     modifier: Modifier = Modifier,
 ) {
     val contentModifier = Modifier.fillMaxSize().padding(12.dp)
+    val lockedHighlightColor = LockedHighlightBaseColor.copy(alpha = HIGHLIGHT_ALPHA)
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
     Box(
         modifier = modifier
@@ -341,6 +369,10 @@ private fun TranscriptArea(
                         }
                     },
                     outputTransformation = {
+                        val lockedEnd = transcript.lockedEndIndex.coerceAtMost(length)
+                        if (lockedEnd > 0) {
+                            addStyle(SpanStyle(background = lockedHighlightColor), 0, lockedEnd)
+                        }
                         val start = transcript.highlightStartIndex
                         if (start != null && start < length) {
                             addStyle(SpanStyle(background = highlightColor), start, length)
@@ -363,7 +395,10 @@ private fun TranscriptArea(
                 ) {
                     Text(
                         text = buildAnnotatedString {
-                            append(transcript.confirmedText)
+                            withStyle(SpanStyle(background = lockedHighlightColor)) {
+                                append(transcript.confirmedText.take(transcript.lockedEndIndex))
+                            }
+                            append(transcript.confirmedText.drop(transcript.lockedEndIndex))
                             withStyle(SpanStyle(color = unconfirmedColor)) {
                                 append(transcript.unconfirmedText)
                             }
@@ -427,6 +462,13 @@ private fun TextActions(
                 RevertButton(
                     text = "直前の入力を取消",
                     onClick = { visibleDeleteLastInputDialog = true },
+                )
+            }
+
+            VoiceInputUiState.RevertButton.UndoLock -> {
+                RevertButton(
+                    text = "確定を取消",
+                    onClick = { uiState.listener.onClickUndoLock() },
                 )
             }
 
@@ -604,6 +646,7 @@ internal fun VoiceInputScreenRecordingPreviewContent(isDark: Boolean) {
             modifier = Modifier.fillMaxSize(),
             uiState = createPreviewUiState(
                 transcript = VoiceInputUiState.Transcript.Recognizing(
+                    lockedEndIndex = 0,
                     confirmedText = "明日の打ち合わせは10時からに変更になりました。",
                     unconfirmedText = "資料は今日中に共有して",
                 ),
@@ -623,8 +666,9 @@ internal fun VoiceInputScreenEditingPreviewContent(isDark: Boolean, keyboardVisi
             modifier = Modifier.fillMaxSize(),
             uiState = createPreviewUiState(
                 transcript = VoiceInputUiState.Transcript.Editable(
-                    textFieldState = TextFieldState("明日の打ち合わせは10時からに変更になりました。資料は今日中に共有してください。"),
-                    highlightStartIndex = "明日の打ち合わせは10時からに変更になりました。".length,
+                    textFieldState = TextFieldState("おはようございます。明日の打ち合わせは10時からに変更になりました。資料は今日中に共有してください。"),
+                    lockedEndIndex = "おはようございます。".length,
+                    highlightStartIndex = "おはようございます。明日の打ち合わせは10時からに変更になりました。".length,
                 ),
                 status = null,
                 recordButton = VoiceInputUiState.RecordButton.Start(enabled = true),
@@ -664,6 +708,7 @@ private fun createPreviewUiState(
         shareButtonEnabled = true,
         copyButtonEnabled = true,
         revertButton = if (idle) VoiceInputUiState.RevertButton.DeleteLastInput else null,
+        lockButtonEnabled = idle,
         correctButtonEnabled = idle,
         correctionModelSelector = ModelSelectorUiState(
             selectedModelName = "Gemini Helium",
@@ -685,6 +730,8 @@ private fun createPreviewUiState(
             override fun onErrorMessageShown() = Unit
             override fun onClickNew() = Unit
             override fun onClickCorrect() = Unit
+            override fun onClickLock() = Unit
+            override fun onClickUndoLock() = Unit
             override fun onClickCancelProcessing() = Unit
             override fun onClickUndo() = Unit
             override fun onClickDeleteLastInput() = Unit
