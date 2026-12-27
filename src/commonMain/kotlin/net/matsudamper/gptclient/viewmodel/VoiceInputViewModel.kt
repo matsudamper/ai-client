@@ -296,8 +296,14 @@ class VoiceInputViewModel(
     }
 
     private suspend fun record(apiKey: String, method: VoiceRecognitionMethod) {
-        val startsNewRecord = viewModelStateFlow.value.current == null
-        val current = getOrCreateCurrentRecord()
+        val (current, startsNewRecord) = ProcessingVoiceInputStore.deletionMutex.withLock {
+            val existing = viewModelStateFlow.value.current
+            val deleted = existing != null && voiceInputDao.get(existing.id.value) == null
+            if (deleted) closeCurrentRecord()
+            val record = getOrCreateCurrentRecord()
+            ProcessingVoiceInputStore.set(record.id)
+            record to (existing == null || deleted)
+        }
         val precedingText = textFieldState.text.toString()
         saveSummaryIfAbsent(precedingText)
         val startPcmByte = current.audioPcmByteCount

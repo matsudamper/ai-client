@@ -2,6 +2,7 @@ package net.matsudamper.gptclient.usecase
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import net.matsudamper.gptclient.room.dao.VoiceInputDao
 import net.matsudamper.gptclient.room.entity.VoiceInput
@@ -21,9 +22,11 @@ class DeleteVoiceInputUseCase(
     suspend fun deleteAllFinished() {
         voiceInputDao.getAll().first()
             .forEach { voiceInput ->
-                // 他の項目を削除している間に録音が始まることがあるため、削除の直前に確かめる
-                val isProcessing = voiceInput.id == ProcessingVoiceInputStore.processingId.value
-                if (!isProcessing) delete(voiceInput)
+                // 他の項目を削除している間に録音が始まることがあるため、項目ごとに確かめる
+                ProcessingVoiceInputStore.deletionMutex.withLock {
+                    val isProcessing = voiceInput.id == ProcessingVoiceInputStore.processingId.value
+                    if (!isProcessing) delete(voiceInput)
+                }
             }
     }
 }
