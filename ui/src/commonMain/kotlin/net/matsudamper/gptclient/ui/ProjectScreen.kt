@@ -73,7 +73,7 @@ sealed interface ProjectScreenTestTag {
 
 data class ProjectUiState(
     val projectName: String,
-    val deleteMenuVisible: Boolean,
+    val menuButtonVisible: Boolean,
     val selectedMedia: List<ChatFooterImage>,
     val systemMessage: SystemMessage,
     val visibleMediaLoading: Boolean,
@@ -221,22 +221,31 @@ fun ProjectScreen(
                     Text(text = uiState.projectName)
                 },
                 actions = {
-                    var visibleMenu by remember { mutableStateOf(false) }
-                    if (visibleMenu) {
-                        DropdownMenu(
-                            expanded = true,
-                            onDismissRequest = { visibleMenu = false },
-                        ) {
-                            ProjectMenuItems(
-                                deleteMenuVisible = uiState.deleteMenuVisible,
-                                onClickChangeName = { visibleChangeNameDialog = true },
-                                onClickDelete = { visibleDeleteDialog = true },
-                            )
+                    if (uiState.menuButtonVisible) {
+                        var visibleMenu by remember { mutableStateOf(false) }
+                        if (visibleMenu) {
+                            DropdownMenu(
+                                expanded = true,
+                                onDismissRequest = { visibleMenu = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text("名前変更")
+                                    },
+                                    onClick = { visibleChangeNameDialog = true },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text("削除")
+                                    },
+                                    onClick = { visibleDeleteDialog = true },
+                                )
+                            }
                         }
-                    }
 
-                    IconButton(onClick = { visibleMenu = !visibleMenu }) {
-                        Icon(imageVector = Icons.Default.MoreVert, contentDescription = null)
+                        IconButton(onClick = { visibleMenu = !visibleMenu }) {
+                            Icon(imageVector = Icons.Default.MoreVert, contentDescription = null)
+                        }
                     }
                 },
             )
@@ -375,27 +384,5 @@ fun ProjectScreen(
                 )
             }
         }
-    }
-}
-
-@Composable
-internal fun ProjectMenuItems(
-    deleteMenuVisible: Boolean,
-    onClickChangeName: () -> Unit,
-    onClickDelete: () -> Unit,
-) {
-    DropdownMenuItem(
-        text = {
-            Text("名前変更")
-        },
-        onClick = onClickChangeName,
-    )
-    if (deleteMenuVisible) {
-        DropdownMenuItem(
-            text = {
-                Text("削除")
-            },
-            onClick = onClickDelete,
-        )
     }
 }

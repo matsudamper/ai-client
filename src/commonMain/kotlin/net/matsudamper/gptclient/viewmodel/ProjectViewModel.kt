@@ -244,7 +244,7 @@ class ProjectViewModel(
     val uiStateFlow: StateFlow<ProjectUiState> = MutableStateFlow(
         ProjectUiState(
             projectName = navigator.title,
-            deleteMenuVisible = when (navigator.type) {
+            menuButtonVisible = when (navigator.type) {
                 is Navigator.Project.ProjectType.Builtin -> false
                 is Navigator.Project.ProjectType.Project -> true
             },
