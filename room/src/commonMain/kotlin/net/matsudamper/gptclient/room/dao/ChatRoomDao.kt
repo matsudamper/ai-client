@@ -88,7 +88,6 @@ interface ChatRoomDao {
     @Query("DELETE FROM chat_usage WHERE chat_room_id = :chatRoomId")
     suspend fun deleteUsages(chatRoomId: Long)
 
-    /** チャットルームを、本文と使用量ごと削除する */
     @Transaction
     suspend fun deleteWithContents(chatRoomId: Long) {
         deleteChats(chatRoomId)

@@ -54,11 +54,6 @@ interface AiClient {
         val choices: List<Choice>,
         val usage: Usage?,
     ) {
-        /**
-         * @property modelName 料金の判定に使うモデル名
-         * @property inputTokens cachedInputTokens を含む
-         * @property outputTokens 思考トークンを含む
-         */
         data class Usage(
             val modelName: String,
             val inputTokens: Int,

@@ -29,7 +29,6 @@ interface ChatDao {
     @Query("SELECT EXISTS(SELECT 1 FROM chat_room WHERE id = :chatRoomId)")
     suspend fun existsChatRoom(chatRoomId: Long): Boolean
 
-    /** @return チャットルームが既に削除されていて、追加しなかった場合は false */
     @Transaction
     suspend fun insertAllIfChatRoomExists(chatRoomId: Long, chats: List<Chat>): Boolean {
         val exists = existsChatRoom(chatRoomId)

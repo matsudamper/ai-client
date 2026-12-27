@@ -255,7 +255,8 @@ class ChatViewModel(
                                 }
 
                                 is ChatGptModel.Remote.Gemini -> {
-                                    if (usesGeminiBillingKey(room = room, model = model)) "Billing Key" else null
+                                    val useBilling = room.useGeminiBillingKey ?: model.requireBillingKey
+                                    if (useBilling) "Billing Key" else null
                                 }
 
                                 else -> null
@@ -460,20 +461,12 @@ class ChatViewModel(
     }
 
     private fun createUsageUiState(viewModelState: ViewModelState): UsageUiState {
-        val room = viewModelState.roomInfo?.room
-        val model = room?.modelKey?.let(::findModel)
-        return CreateUsageUiStateUseCase().createForChat(
-            usages = viewModelState.usages,
-            chats = viewModelState.chats,
-            model = model,
-            usesGeminiFreeKey = room != null &&
-                model is ChatGptModel.Remote.Gemini &&
-                !usesGeminiBillingKey(room = room, model = model),
-        )
-    }
-
-    private fun usesGeminiBillingKey(room: ChatRoom, model: ChatGptModel.Remote.Gemini): Boolean {
-        return room.useGeminiBillingKey ?: model.requireBillingKey
+        val model = viewModelState.roomInfo?.room?.modelKey?.let(::findModel)
+        return if (model is ChatGptModel.Local) {
+            UsageUiState.NotRecorded(message = "ローカルモデルのため料金はかかりません")
+        } else {
+            CreateUsageUiStateUseCase().create(usages = viewModelState.usages)
+        }
     }
 
     private fun cancelRequest() {

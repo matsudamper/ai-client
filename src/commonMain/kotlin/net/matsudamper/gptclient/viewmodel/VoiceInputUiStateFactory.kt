@@ -95,7 +95,7 @@ internal class VoiceInputUiStateFactory(
                     },
                 )
             },
-            usage = CreateUsageUiStateUseCase().createForVoiceInput(usages = state.usages),
+            usage = CreateUsageUiStateUseCase().create(usages = state.usages),
             listener = listener,
         )
     }

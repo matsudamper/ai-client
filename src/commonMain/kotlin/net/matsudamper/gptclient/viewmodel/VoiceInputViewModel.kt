@@ -563,7 +563,6 @@ class VoiceInputViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // 使用量を記録できなくても、認識や修正の結果は失わせない
             Log.e("VoiceInputViewModel", e.stackTraceToString())
         }
     }

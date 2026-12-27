@@ -33,7 +33,6 @@ sealed interface UsageUiState {
         val outputTokens: String,
         val totalTokens: String,
         val estimatedCost: String,
-        val notes: List<String>,
     ) : UsageUiState
 
     data class NotRecorded(val message: String) : UsageUiState
@@ -87,13 +86,6 @@ internal fun UsageMenuContent(
                 UsageRow(label = "合計トークン", value = usage.totalTokens, style = MaterialTheme.typography.bodyMedium)
                 HorizontalDivider()
                 UsageRow(label = "料金（概算）", value = usage.estimatedCost, style = MaterialTheme.typography.titleMedium)
-                usage.notes.forEach { note ->
-                    Text(
-                        text = note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
         }
     }
@@ -127,7 +119,6 @@ internal fun UsageMenuPreviewContent(isDark: Boolean) {
                         outputTokens = "2,345",
                         totalTokens = "14,690",
                         estimatedCost = "$0.0303",
-                        notes = listOf("有料枠の単価で計算しています。無料枠では請求されません"),
                     ),
                 )
                 HorizontalDivider()

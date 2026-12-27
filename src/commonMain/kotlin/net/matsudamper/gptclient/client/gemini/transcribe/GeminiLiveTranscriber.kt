@@ -46,7 +46,6 @@ class GeminiLiveTranscriber(
         /** 確定した発話。これまでの確定結果の後ろに続く */
         data class Final(val text: String) : Event
 
-        /** 1 接続分の使用量。送信した音声の長さから計算した目安 */
         data class EstimatedUsage(val usage: AiClient.AiResponse.Usage) : Event
     }
 
@@ -227,13 +226,8 @@ class GeminiLiveTranscriber(
         )
     }
 
-    /**
-     * usageMetadata が接続の累計か差分かは公式の資料に無く、合算すると過大になり得る。
-     * そのため、料金表に載っている換算値で計算する。
-     *
-     * https://ai.google.dev/gemini-api/docs/pricing#gemini-transcribe-live-1
-     */
     private fun estimateUsage(pcmByteCount: Long): AiClient.AiResponse.Usage {
+        // usageMetadata は累計か差分かが公式の資料に無く、合算すると過大になり得る
         val durationMillis = VoiceAudioFormat.bytesToMillis(pcmByteCount)
         return AiClient.AiResponse.Usage(
             modelName = MODEL_NAME,
@@ -270,7 +264,7 @@ class GeminiLiveTranscriber(
         const val DEFAULT_ENDPOINT =
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 
-        const val MODEL_NAME = "gemini-transcribe-live-1"
+        private const val MODEL_NAME = "gemini-transcribe-live-1"
 
         private const val INPUT_TOKENS_PER_MINUTE = 25 * 60
         private const val OUTPUT_TOKENS_PER_MINUTE = 175

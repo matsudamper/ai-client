@@ -217,12 +217,10 @@ class ChatRequestRunner(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // 使用量を記録できなくても、取得済みの応答は失わせない
             Log.e("ChatRequestRunner", e.stackTraceToString())
         }
     }
 
-    /** @return チャットが既に削除されていて、保存しなかった場合は false */
     private suspend fun writeResponse(
         chatRoomId: ChatRoomId,
         response: AiClient.AiResponse,

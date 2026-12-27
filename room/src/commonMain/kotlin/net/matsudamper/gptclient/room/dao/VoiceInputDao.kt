@@ -45,7 +45,6 @@ interface VoiceInputDao {
     @Query("DELETE FROM voice_input_usage WHERE voice_input_id = :id")
     suspend fun deleteUsages(id: Long)
 
-    /** 音声入力を、使用量ごと削除する */
     @Transaction
     suspend fun deleteWithUsages(id: Long) {
         deleteUsages(id)
