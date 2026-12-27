@@ -1,6 +1,7 @@
 package net.matsudamper.gptclient.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,12 +31,11 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -60,8 +60,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
@@ -81,9 +79,6 @@ import compose.icons.feathericons.Square
 import compose.icons.feathericons.Trash2
 import net.matsudamper.gptclient.ui.component.ModelSelectorBar
 import net.matsudamper.gptclient.ui.component.ModelSelectorUiState
-
-private const val HIGHLIGHT_ALPHA = 0.25f
-private val LockedHighlightBaseColor = Color(0xFF4CAF50)
 
 data class VoiceInputUiState(
     val recognitionMethods: List<RecognitionMethod>,
@@ -299,7 +294,7 @@ private fun VoiceInputScreen(
                         modifier = Modifier.weight(1f),
                         uiState = uiState.correctionModelSelector,
                     )
-                    Button(
+                    FilledTonalButton(
                         onClick = { uiState.listener.onClickCorrect() },
                         enabled = uiState.correctButtonEnabled,
                     ) {
@@ -316,7 +311,7 @@ private fun VoiceInputScreen(
                         recordButton = uiState.recordButton,
                         onClick = { uiState.listener.onClickRecord() },
                     )
-                    OutlinedButton(
+                    Button(
                         modifier = Modifier.align(Alignment.CenterEnd),
                         onClick = { uiState.listener.onClickLock() },
                         enabled = uiState.lockButtonEnabled,
@@ -400,16 +395,25 @@ private fun TranscriptArea(
     modifier: Modifier = Modifier,
 ) {
     val contentModifier = Modifier.fillMaxSize().padding(12.dp)
-    val lockedHighlightColor = LockedHighlightBaseColor.copy(alpha = HIGHLIGHT_ALPHA)
+    val lockedTextStyle = SpanStyle(
+        color = MaterialTheme.colorScheme.onTertiaryContainer,
+        background = MaterialTheme.colorScheme.tertiaryContainer,
+    )
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
     Box(
         modifier = modifier
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outline,
+                shape = MaterialTheme.shapes.extraSmall,
+            ),
     ) {
         when (transcript) {
             is VoiceInputUiState.Transcript.Editable -> {
-                val highlightColor = MaterialTheme.colorScheme.primary.copy(alpha = HIGHLIGHT_ALPHA)
+                val lastInputTextStyle = SpanStyle(
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    background = MaterialTheme.colorScheme.primaryContainer,
+                )
                 BasicTextField(
                     modifier = contentModifier,
                     state = transcript.textFieldState,
@@ -431,18 +435,18 @@ private fun TranscriptArea(
                     outputTransformation = {
                         val lockedEnd = transcript.lockedEndIndex.coerceAtMost(length)
                         if (lockedEnd > 0) {
-                            addStyle(SpanStyle(background = lockedHighlightColor), 0, lockedEnd)
+                            addStyle(lockedTextStyle, 0, lockedEnd)
                         }
                         val start = transcript.highlightStartIndex
                         if (start != null && start < length) {
-                            addStyle(SpanStyle(background = highlightColor), start, length)
+                            addStyle(lastInputTextStyle, start, length)
                         }
                     },
                 )
             }
 
             is VoiceInputUiState.Transcript.Recognizing -> {
-                val unconfirmedColor = MaterialTheme.colorScheme.outline
+                val unconfirmedColor = MaterialTheme.colorScheme.onSurfaceVariant
                 val scrollState = rememberScrollState()
                 LaunchedEffect(scrollState.maxValue) {
                     scrollState.animateScrollTo(scrollState.maxValue)
@@ -455,7 +459,7 @@ private fun TranscriptArea(
                 ) {
                     Text(
                         text = buildAnnotatedString {
-                            withStyle(SpanStyle(background = lockedHighlightColor)) {
+                            withStyle(lockedTextStyle) {
                                 append(transcript.confirmedText.take(transcript.lockedEndIndex))
                             }
                             append(transcript.confirmedText.drop(transcript.lockedEndIndex))
@@ -606,15 +610,10 @@ private fun RecordButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val containerColor = when (recordButton) {
-        is VoiceInputUiState.RecordButton.Start -> MaterialTheme.colorScheme.primary
-        is VoiceInputUiState.RecordButton.Stop -> MaterialTheme.colorScheme.error
-    }
     FilledIconButton(
         modifier = modifier.size(64.dp),
         onClick = onClick,
         enabled = recordButton.enabled,
-        colors = IconButtonDefaults.filledIconButtonColors(containerColor = containerColor),
     ) {
         when (recordButton) {
             is VoiceInputUiState.RecordButton.Start -> {
