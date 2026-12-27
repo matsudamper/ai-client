@@ -45,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
@@ -152,7 +151,9 @@ public fun NewChat(
                             modifier = Modifier.fillMaxWidth()
                                 .padding(8.dp),
                             state = state,
-                            textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         )
                     }
