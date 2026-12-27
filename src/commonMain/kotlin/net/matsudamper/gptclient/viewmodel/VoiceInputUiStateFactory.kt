@@ -112,7 +112,7 @@ internal class VoiceInputUiStateFactory(
 
             Phase.Recognizing -> VoiceInputUiState.Status(text = "音声を認識中...", progressVisible = true)
             Phase.Correcting -> VoiceInputUiState.Status(text = "文章を修正中...", progressVisible = true)
-            Phase.Deleting -> VoiceInputUiState.Status(text = "削除中...", progressVisible = true)
+            Phase.Deleting -> VoiceInputUiState.Status(text = "取り消し中...", progressVisible = true)
         }
     }
 

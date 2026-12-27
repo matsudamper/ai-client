@@ -54,7 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -372,16 +371,14 @@ private fun TextActions(
         when (uiState.revertButton) {
             VoiceInputUiState.RevertButton.UndoCorrection -> {
                 RevertButton(
-                    imageVector = FeatherIcons.CornerUpLeft,
-                    text = "元に戻す",
+                    text = "修正を取り消す",
                     onClick = { uiState.listener.onClickUndo() },
                 )
             }
 
             VoiceInputUiState.RevertButton.DeleteLastInput -> {
                 RevertButton(
-                    imageVector = FeatherIcons.Trash2,
-                    text = "削除",
+                    text = "直前の録音を取り消す",
                     onClick = { uiState.listener.onClickDeleteLastInput() },
                 )
             }
@@ -407,17 +404,20 @@ private fun TextActions(
 
 @Composable
 private fun RevertButton(
-    imageVector: ImageVector,
     text: String,
     onClick: () -> Unit,
 ) {
     TextButton(onClick = onClick) {
         Icon(
             modifier = Modifier.padding(end = 4.dp).size(18.dp),
-            imageVector = imageVector,
+            imageVector = FeatherIcons.CornerUpLeft,
             contentDescription = null,
         )
-        Text(text)
+        Text(
+            text = text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
