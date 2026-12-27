@@ -100,7 +100,10 @@ class ChatRequestRunner(
                 }
 
                 writeUsage(chatRoomId = chatRoomId, usage = response.usage)
-                writeResponse(chatRoomId = chatRoomId, response = response)
+                val saved = writeResponse(chatRoomId = chatRoomId, response = response)
+                if (!saved) {
+                    return fail(chatRoomId = chatRoomId, errorMessage = "チャットが削除されたため、応答を保存しませんでした")
+                }
 
                 Result.Success
             } catch (cancellation: CancellationException) {
@@ -200,22 +203,30 @@ class ChatRequestRunner(
         usage: AiClient.AiResponse.Usage?,
     ) {
         if (usage == null) return
-        appDatabase.chatUsageDao().insert(
-            ChatUsage(
-                chatRoomId = chatRoomId,
-                modelName = usage.modelName,
-                inputTokens = usage.inputTokens,
-                cachedInputTokens = usage.cachedInputTokens,
-                outputTokens = usage.outputTokens,
-                createDateAt = Instant.now(),
-            ),
-        )
+        try {
+            appDatabase.chatUsageDao().insertIfChatRoomExists(
+                ChatUsage(
+                    chatRoomId = chatRoomId,
+                    modelName = usage.modelName,
+                    inputTokens = usage.inputTokens,
+                    cachedInputTokens = usage.cachedInputTokens,
+                    outputTokens = usage.outputTokens,
+                    createDateAt = Instant.now(),
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // 使用量を記録できなくても、取得済みの応答は失わせない
+            Log.e("ChatRequestRunner", e.stackTraceToString())
+        }
     }
 
+    /** @return チャットが既に削除されていて、保存しなかった場合は false */
     private suspend fun writeResponse(
         chatRoomId: ChatRoomId,
         response: AiClient.AiResponse,
-    ) {
+    ): Boolean {
         val chatDao = appDatabase.chatDao()
         val lastItem = chatDao.getChatRoomLastIndexItem(
             chatRoomId = chatRoomId.value,
@@ -237,8 +248,9 @@ class ChatRequestRunner(
             )
         }
 
-        chatDao.insertAll(*roomChats.toTypedArray())
-        writeSummary(chatRoomId = chatRoomId, response = response)
+        val inserted = chatDao.insertAllIfChatRoomExists(chatRoomId = chatRoomId.value, chats = roomChats)
+        if (inserted) writeSummary(chatRoomId = chatRoomId, response = response)
+        return inserted
     }
 
     private suspend fun writeSummary(

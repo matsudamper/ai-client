@@ -202,24 +202,8 @@ class GeminiClient(
                         ),
                     )
                 },
-                usage = usageMetadata?.let { metadata ->
-                    AiClient.AiResponse.Usage(
-                        modelName = resolveModelName(requestedModelName = requestedModelName),
-                        inputTokens = metadata.promptTokenCount ?: 0,
-                        cachedInputTokens = metadata.cachedContentTokenCount ?: 0,
-                        outputTokens = (metadata.candidatesTokenCount ?: 0) + (metadata.thoughtsTokenCount ?: 0),
-                    )
-                },
+                usage = toBilledUsage(requestedModelName = requestedModelName),
             )
-        }
-
-        private fun GeminiResponse.resolveModelName(requestedModelName: String): String {
-            // latest エイリアスは指す先のモデルが変わり、料金も変わる
-            return if (requestedModelName.endsWith("-latest")) {
-                modelVersion ?: requestedModelName
-            } else {
-                requestedModelName
-            }
         }
     }
 }

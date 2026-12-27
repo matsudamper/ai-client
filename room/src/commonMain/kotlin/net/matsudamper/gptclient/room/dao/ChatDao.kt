@@ -3,6 +3,7 @@ package net.matsudamper.gptclient.room.dao
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 import net.matsudamper.gptclient.room.entity.Chat
 
@@ -24,6 +25,17 @@ interface ChatDao {
 
     @Insert
     suspend fun insertAll(chats: List<Chat>)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM chat_room WHERE id = :chatRoomId)")
+    suspend fun existsChatRoom(chatRoomId: Long): Boolean
+
+    /** @return チャットルームが既に削除されていて、追加しなかった場合は false */
+    @Transaction
+    suspend fun insertAllIfChatRoomExists(chatRoomId: Long, chats: List<Chat>): Boolean {
+        val exists = existsChatRoom(chatRoomId)
+        if (exists) insertAll(chats)
+        return exists
+    }
 
     @Query("SELECT * FROM chat WHERE chat_room_id = :chatRoomId ORDER BY `index` DESC LIMIT 1")
     suspend fun getChatRoomLastIndexItem(chatRoomId: Long): Chat?

@@ -22,12 +22,13 @@ class DeleteChatRoomUseCase(private val appDatabase: AppDatabase) {
             deleteFile(imageUri)
         }
 
+        // 実行中のリクエストが後から書き込んだ内容を残さないよう、先にチャットルームを消す
+        appDatabase.chatRoomDao().delete(chatRoomId = chatRoomId.value)
         appDatabase.chatDao().deleteByChatRoomId(
             chatRoomId = chatRoomId.value,
         )
         appDatabase.chatUsageDao().deleteByChatRoomId(
             chatRoomId = chatRoomId.value,
         )
-        appDatabase.chatRoomDao().delete(chatRoomId = chatRoomId.value)
     }
 }
