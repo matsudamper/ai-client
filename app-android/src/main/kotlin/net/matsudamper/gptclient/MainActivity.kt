@@ -49,7 +49,11 @@ class MainActivity : ComponentActivity() {
             requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
-        launchNavigationRequestState.value = createLaunchNavigationRequest(intent)
+        // 画面の回転などで Activity が再生成されると、同じ Intent がもう一度渡される
+        if (!intent.getBooleanExtra(EXTRA_LAUNCH_NAVIGATION_HANDLED, false)) {
+            launchNavigationRequestState.value = createLaunchNavigationRequest(intent)
+            intent.putExtra(EXTRA_LAUNCH_NAVIGATION_HANDLED, true)
+        }
 
         setContent {
             App(
@@ -107,5 +111,9 @@ class MainActivity : ComponentActivity() {
         val chatRoomIdString = intent.getStringExtra(EXTRA_CHATROOM_ID) ?: return null
         val chatRoomIdLong = chatRoomIdString.toLongOrNull() ?: return null
         return ChatRoomId(chatRoomIdLong)
+    }
+
+    private companion object {
+        private const val EXTRA_LAUNCH_NAVIGATION_HANDLED = "launchNavigationHandled"
     }
 }
