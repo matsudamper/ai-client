@@ -1,9 +1,9 @@
 package net.matsudamper.gptclient.ui
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import net.matsudamper.gptclient.ui.component.ModelSelectorUiState
+import net.matsudamper.gptclient.ui.theme.AppTheme
 
 @Preview(name = "Project builtin")
 @Composable
@@ -28,7 +28,7 @@ private fun ProjectScreenPreviewContent(
     projectName: String,
     menuButtonVisible: Boolean,
 ) {
-    MaterialTheme {
+    AppTheme(isDark = false) {
         ProjectScreen(
             uiState = ProjectUiState(
                 projectName = projectName,
