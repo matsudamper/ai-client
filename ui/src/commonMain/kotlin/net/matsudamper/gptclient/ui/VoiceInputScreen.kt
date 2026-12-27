@@ -263,10 +263,6 @@ private fun VoiceInputScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 12.dp),
         ) {
-            RecognitionMethodSelector(
-                modifier = Modifier.fillMaxWidth(),
-                methods = uiState.recognitionMethods,
-            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -288,23 +284,26 @@ private fun VoiceInputScreen(
                 uiState = uiState,
             )
             if (!keyboardVisible) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ModelSelectorBar(
-                        modifier = Modifier.weight(1f),
-                        uiState = uiState.correctionModelSelector,
-                    )
-                    FilledTonalButton(
-                        onClick = { uiState.listener.onClickCorrect() },
-                        enabled = uiState.correctButtonEnabled,
-                    ) {
-                        Text("修正")
-                    }
-                }
+                ModelSelectorBar(
+                    modifier = Modifier.fillMaxWidth(),
+                    uiState = uiState.correctionModelSelector,
+                )
+                RecognitionMethodSelector(
+                    modifier = Modifier.fillMaxWidth(),
+                    methods = uiState.recognitionMethods,
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 8.dp),
                 ) {
+                    FilledTonalButton(
+                        modifier = Modifier.align(Alignment.CenterStart),
+                        onClick = { uiState.listener.onClickCorrect() },
+                        enabled = uiState.correctButtonEnabled,
+                    ) {
+                        Text("修正")
+                    }
                     RecordButton(
                         modifier = Modifier.align(Alignment.Center),
                         recordButton = uiState.recordButton,
