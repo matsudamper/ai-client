@@ -90,6 +90,7 @@ internal class MlKitAiClient(
                             ),
                         ),
                     ),
+                    usage = null,
                 ),
             )
         } catch (e: CancellationException) {
