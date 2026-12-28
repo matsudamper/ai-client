@@ -7,23 +7,23 @@ androidMinSdk = "34"
 androidTargetSdk = "37"
 compose = "1.13.0"
 androidxComposeTest = "1.13.1"
-androidxComposeUiToolingPreview = "1.12.1"
+androidxComposeUiToolingPreview = "1.13.1"
 jetbrainsComposeUiToolingPreview = "1.13.0"
 composeIcons = "1.7.3"
-activity = "1.13.0"
+activity = "1.13.1"
 lifecycle = "2.11.1"
 lifecycleViewmodelNav3 = "2.11.0"
 room = "2.8.5"
-ksp = "2.3.12"
+ksp = "2.3.16"
 coroutine = "1.11.0"
 koin = "4.2.2"
 kotlinSerialization = "1.12.0"
-coil = "3.6.3"
+coil = "3.7.0"
 zoomable = "2.17.0"
 ktlintGradle = "15.0.1"
 ktlint = "1.6.0"
 workManager = "2.12.0"
-litertlm = "0.18.1"
+litertlm = "0.21.0"
 nav3Ui = "1.2.0"
 paparazzi = "2.0.0-alpha06"
 composablePreviewScanner = "0.9.3"
@@ -44,7 +44,7 @@ paparazzi = { id = "app.cash.paparazzi", version.ref = "paparazzi" }
 [libraries]
 androidActivityActivityCompose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
 androidActivityKtx = { module = "androidx.activity:activity-ktx", version.ref = "activity" }
-androidxCoreKtx = { module = "androidx.core:core-ktx", version.require = "1.19.1" }
+androidxCoreKtx = { module = "androidx.core:core-ktx", version.require = "1.20.0" }
 androidxLifecycleViewModelKtx = { module = "androidx.lifecycle:lifecycle-viewmodel-ktx", version.ref = "lifecycle" }
 androidxLifecycleViewModelCompose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 androidxLifecycleRuntimeCompose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
@@ -57,9 +57,9 @@ ktlint = { module = "com.pinterest:ktlint", version.ref = "ktlint" }
 androidxWorkRuntime = { module = "androidx.work:work-runtime-ktx", version.ref = "workManager" }
 
 # ktor
-ktorClientCore = { module = "io.ktor:ktor-client-core", version.require = "3.6.0" }
-ktorClientCio = { module = "io.ktor:ktor-client-cio", version.require = "3.6.0" }
-ktorClientLogging = { module = "io.ktor:ktor-client-logging", version.require = "3.6.0" }
+ktorClientCore = { module = "io.ktor:ktor-client-core", version.require = "3.6.3" }
+ktorClientCio = { module = "io.ktor:ktor-client-cio", version.require = "3.6.3" }
+ktorClientLogging = { module = "io.ktor:ktor-client-logging", version.require = "3.6.3" }
 
 # Coil
 coil3Compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
