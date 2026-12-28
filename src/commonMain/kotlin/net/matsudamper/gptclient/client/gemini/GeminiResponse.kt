@@ -39,7 +39,9 @@ data class GeminiResponse(
     @Serializable
     data class UsageMetadata(
         @SerialName("promptTokenCount") val promptTokenCount: Int? = null,
+        @SerialName("cachedContentTokenCount") val cachedContentTokenCount: Int? = null,
         @SerialName("candidatesTokenCount") val candidatesTokenCount: Int? = null,
+        @SerialName("thoughtsTokenCount") val thoughtsTokenCount: Int? = null,
         @SerialName("totalTokenCount") val totalTokenCount: Int? = null,
     )
 }

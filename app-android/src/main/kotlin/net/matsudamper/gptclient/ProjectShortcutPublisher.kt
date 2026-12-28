@@ -16,6 +16,7 @@ import net.matsudamper.gptclient.datastore.SettingDataStore
 import net.matsudamper.gptclient.entity.Calendar
 import net.matsudamper.gptclient.entity.Emoji
 import net.matsudamper.gptclient.entity.Money
+import net.matsudamper.gptclient.entity.VoiceInput
 import net.matsudamper.gptclient.entity.getProjectTitle
 import net.matsudamper.gptclient.entity.projectUsageKey
 import net.matsudamper.gptclient.room.AppDatabase
@@ -55,6 +56,7 @@ class ProjectShortcutPublisher(
             BuiltinProjectId.Calendar,
             BuiltinProjectId.Money,
             BuiltinProjectId.Emoji,
+            BuiltinProjectId.VoiceInput,
         ).map { builtinProjectId ->
             Entry(
                 key = projectUsageKey(builtinProjectId),

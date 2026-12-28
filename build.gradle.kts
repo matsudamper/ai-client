@@ -36,7 +36,11 @@ version = "1.0-SNAPSHOT"
 kotlin {
     androidLibrary {
         namespace = "net.matsudamper.gptclient"
-        compileSdk = libs.versions.androidCompileSdk.get().toInt()
+        compileSdk {
+            version = release(libs.versions.androidCompileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.androidCompileSdkMinor.get().toInt()
+            }
+        }
         minSdk = libs.versions.androidMinSdk.get().toInt()
     }
 
@@ -49,10 +53,11 @@ kotlin {
                 api(projects.ui)
                 api(projects.room)
                 api(projects.feature.localModel)
+                api(projects.feature.voice)
                 implementation(libs.androidxRoomRuntime)
                 implementation(compose.runtime)
                 implementation(compose.ui)
-                implementation(compose.material3)
+                implementation(libs.composeMaterial3)
                 implementation(libs.composeMaterialIconsExtended)
                 implementation(compose.foundation)
                 implementation(libs.composeIcons)
@@ -71,7 +76,7 @@ kotlin {
         val jvmMain by getting {
             dependencies {
                 implementation(compose.ui)
-                implementation(compose.material3)
+                implementation(libs.composeMaterial3)
                 implementation(libs.kotlinxCoroutineSwing)
                 implementation(libs.koinCore)
             }
@@ -80,7 +85,7 @@ kotlin {
             dependencies {
                 api(compose.runtime)
                 api(compose.ui)
-                api(compose.material3)
+                api(libs.composeMaterial3)
                 api(libs.androidActivityActivityCompose)
                 api(libs.androidActivityKtx)
                 api(libs.androidxCoreKtx)
