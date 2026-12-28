@@ -3,6 +3,7 @@ package net.matsudamper.gptclient.client.gemini.transcribe
 import java.io.IOException
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -10,6 +11,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
@@ -27,6 +30,7 @@ import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readBytes
+import net.matsudamper.gptclient.client.AiClient
 import net.matsudamper.gptclient.util.toDetailMessage
 import net.matsudamper.gptclient.voice.VoiceAudioFormat
 
@@ -46,17 +50,30 @@ class GeminiLiveTranscriber(
     }
 
     /** @param audio [VoiceAudioFormat] の PCM。閉じると残りの認識結果を受け取って完了する */
-    fun transcribe(audio: ReceiveChannel<ByteArray>): Flow<Event> = channelFlow {
+    fun transcribe(
+        audio: ReceiveChannel<ByteArray>,
+        onUsage: suspend (AiClient.AiResponse.Usage) -> Unit,
+    ): Flow<Event> = channelFlow {
         try {
             createClient().use { client ->
                 while (true) {
                     val firstChunk = audio.receiveCatching().getOrNull() ?: break
-                    client.webSocket("$endpoint?key=$apiKey") {
-                        runSession(
-                            firstChunk = firstChunk,
-                            audio = audio,
-                            onEvent = { event -> this@channelFlow.send(event) },
-                        )
+                    val sentPcmByteCount = AtomicLong(0)
+                    try {
+                        client.webSocket("$endpoint?key=$apiKey") {
+                            runSession(
+                                firstChunk = firstChunk,
+                                audio = audio,
+                                onAudioSent = { pcm -> sentPcmByteCount.addAndGet(pcm.size.toLong()) },
+                                onEvent = { event -> this@channelFlow.send(event) },
+                            )
+                        }
+                    } finally {
+                        if (sentPcmByteCount.get() > 0) {
+                            withContext(NonCancellable) {
+                                onUsage(estimateUsage(pcmByteCount = sentPcmByteCount.get()))
+                            }
+                        }
                     }
                 }
             }
@@ -80,6 +97,7 @@ class GeminiLiveTranscriber(
     private suspend fun DefaultClientWebSocketSession.runSession(
         firstChunk: ByteArray,
         audio: ReceiveChannel<ByteArray>,
+        onAudioSent: (ByteArray) -> Unit,
         onEvent: suspend (Event) -> Unit,
     ) {
         sendMessage(createSetupMessage())
@@ -95,9 +113,11 @@ class GeminiLiveTranscriber(
             val sender = launch {
                 try {
                     sendMessage(createAudioMessage(firstChunk))
+                    onAudioSent(firstChunk)
                     while (!reconnectRequested.get() && sessionStartedAt.elapsedNow() < SESSION_MAX_DURATION) {
                         val chunk = audio.receiveCatching().getOrNull() ?: break
                         sendMessage(createAudioMessage(chunk))
+                        onAudioSent(chunk)
                     }
                     sendMessage(
                         GeminiLiveClientMessage(
@@ -211,6 +231,17 @@ class GeminiLiveTranscriber(
         )
     }
 
+    private fun estimateUsage(pcmByteCount: Long): AiClient.AiResponse.Usage {
+        // 受信する使用量は累計か差分かが公式の資料に無く、合算すると過大になり得るため使わない
+        val durationMillis = VoiceAudioFormat.bytesToMillis(pcmByteCount)
+        return AiClient.AiResponse.Usage(
+            modelName = MODEL_NAME,
+            inputTokens = (durationMillis * INPUT_TOKENS_PER_MINUTE / MILLIS_PER_MINUTE).toInt(),
+            cachedInputTokens = 0,
+            outputTokens = (durationMillis * OUTPUT_TOKENS_PER_MINUTE / MILLIS_PER_MINUTE).toInt(),
+        )
+    }
+
     private fun createSetupMessage() = GeminiLiveClientMessage(
         setup = GeminiLiveClientMessage.Setup(
             model = "models/$MODEL_NAME",
@@ -239,6 +270,10 @@ class GeminiLiveTranscriber(
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 
         private const val MODEL_NAME = "gemini-transcribe-live-1"
+
+        private const val INPUT_TOKENS_PER_MINUTE = 25 * 60
+        private const val OUTPUT_TOKENS_PER_MINUTE = 175
+        private const val MILLIS_PER_MINUTE = 60 * 1000
         private val CONNECT_TIMEOUT = 15.seconds
         private val SESSION_PREFERRED_DURATION = 8.minutes
         private val SESSION_MAX_DURATION = 9.minutes + 30.seconds

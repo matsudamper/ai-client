@@ -6,6 +6,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import net.matsudamper.gptclient.client.AiClient
 import net.matsudamper.gptclient.client.gemini.transcribe.GeminiHttp.bodyOrThrow
 import net.matsudamper.gptclient.voice.VoiceAudioEncoder
 
@@ -13,7 +14,10 @@ class GeminiBatchTranscriber(
     private val apiKey: String,
     private val audioEncoder: VoiceAudioEncoder?,
 ) {
-    suspend fun transcribe(wavFile: File): String {
+    suspend fun transcribe(
+        wavFile: File,
+        onUsage: suspend (AiClient.AiResponse.Usage) -> Unit,
+    ): String {
         return GeminiHttp.createClient().use { client ->
             GeminiAudioSource.use(client = client, apiKey = apiKey, wavFile = wavFile, audioEncoder = audioEncoder) { audioSource ->
                 val request = GeminiInteractionRequest(
@@ -26,10 +30,13 @@ class GeminiBatchTranscriber(
                     header(HttpHeaders.ContentType, ContentType.Application.Json)
                     setBody(GeminiHttp.requestJson.encodeToString(GeminiInteractionRequest.serializer(), request))
                 }
-                GeminiHttp.responseJson.decodeFromString(
+                val interactionResponse = GeminiHttp.responseJson.decodeFromString(
                     GeminiInteractionResponse.serializer(),
                     response.bodyOrThrow(),
-                ).toTranscript()
+                )
+                val usage = interactionResponse.usage
+                if (usage != null) onUsage(usage.toUsage())
+                interactionResponse.toTranscript()
             }
         }
     }
@@ -50,6 +57,15 @@ class GeminiBatchTranscriber(
                 uri = uri,
             )
         }
+    }
+
+    private fun GeminiInteractionResponse.Usage.toUsage(): AiClient.AiResponse.Usage {
+        return AiClient.AiResponse.Usage(
+            modelName = MODEL_NAME,
+            inputTokens = totalInputTokens ?: 0,
+            cachedInputTokens = totalCachedTokens ?: 0,
+            outputTokens = (totalOutputTokens ?: 0) + (totalThoughtTokens ?: 0),
+        )
     }
 
     private fun GeminiInteractionResponse.toTranscript(): String {

@@ -26,6 +26,7 @@ import net.matsudamper.gptclient.room.AppDatabase
 import net.matsudamper.gptclient.room.entity.Chat
 import net.matsudamper.gptclient.room.entity.ChatRoom
 import net.matsudamper.gptclient.room.entity.ChatRoomId
+import net.matsudamper.gptclient.room.entity.ChatUsage
 import net.matsudamper.gptclient.util.Log
 import net.matsudamper.gptclient.util.toDetailMessage
 import net.matsudamper.gptclient.viewmodel.GetBuiltinProjectInfoUseCase
@@ -88,13 +89,21 @@ class ChatRequestRunner(
                     )
                 ) {
                     is AiClient.GptResult.Error -> {
+                        val reason = response.reason
+                        if (reason is AiClient.GptResult.ErrorReason.EmptyResponse) {
+                            writeUsage(chatRoomId = chatRoomId, usage = reason.usage)
+                        }
                         return fail(chatRoomId = chatRoomId, errorMessage = response.reason.message)
                     }
 
                     is AiClient.GptResult.Success -> response.response
                 }
 
-                writeResponse(chatRoomId = chatRoomId, response = response)
+                writeUsage(chatRoomId = chatRoomId, usage = response.usage)
+                val saved = writeResponse(chatRoomId = chatRoomId, response = response)
+                if (!saved) {
+                    return fail(chatRoomId = chatRoomId, errorMessage = "チャットが削除されたため、応答を保存しませんでした")
+                }
 
                 Result.Success
             } catch (cancellation: CancellationException) {
@@ -189,10 +198,33 @@ class ChatRequestRunner(
         )
     }
 
+    private suspend fun writeUsage(
+        chatRoomId: ChatRoomId,
+        usage: AiClient.AiResponse.Usage?,
+    ) {
+        if (usage == null) return
+        try {
+            appDatabase.chatUsageDao().insertIfChatRoomExists(
+                ChatUsage(
+                    chatRoomId = chatRoomId,
+                    modelName = usage.modelName,
+                    inputTokens = usage.inputTokens,
+                    cachedInputTokens = usage.cachedInputTokens,
+                    outputTokens = usage.outputTokens,
+                    createDateAt = Instant.now(),
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("ChatRequestRunner", e.stackTraceToString())
+        }
+    }
+
     private suspend fun writeResponse(
         chatRoomId: ChatRoomId,
         response: AiClient.AiResponse,
-    ) {
+    ): Boolean {
         val chatDao = appDatabase.chatDao()
         val lastItem = chatDao.getChatRoomLastIndexItem(
             chatRoomId = chatRoomId.value,
@@ -214,8 +246,9 @@ class ChatRequestRunner(
             )
         }
 
-        chatDao.insertAll(*roomChats.toTypedArray())
-        writeSummary(chatRoomId = chatRoomId, response = response)
+        val inserted = chatDao.insertAllIfChatRoomExists(chatRoomId = chatRoomId.value, chats = roomChats)
+        if (inserted) writeSummary(chatRoomId = chatRoomId, response = response)
+        return inserted
     }
 
     private suspend fun writeSummary(

@@ -17,7 +17,7 @@ class DeleteVoiceInputUseCase(
         ProcessingVoiceInputStore.deletionMutex.withLock {
             if (voiceInput.id == ProcessingVoiceInputStore.processingId.value) return
             withContext(Dispatchers.IO) { audioStorage.delete(voiceInput.audioFileName) }
-            voiceInputDao.delete(voiceInput.id.value)
+            voiceInputDao.deleteWithUsages(voiceInput.id.value)
         }
     }
 

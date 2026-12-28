@@ -3,6 +3,7 @@ package net.matsudamper.gptclient.room.dao
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -80,6 +81,19 @@ interface ChatRoomDao {
 
     @Query("DELETE FROM chat_room where id = :chatRoomId")
     suspend fun delete(chatRoomId: Long)
+
+    @Query("DELETE FROM chat WHERE chat_room_id = :chatRoomId")
+    suspend fun deleteChats(chatRoomId: Long)
+
+    @Query("DELETE FROM chat_usage WHERE chat_room_id = :chatRoomId")
+    suspend fun deleteUsages(chatRoomId: Long)
+
+    @Transaction
+    suspend fun deleteWithContents(chatRoomId: Long) {
+        deleteChats(chatRoomId)
+        deleteUsages(chatRoomId)
+        delete(chatRoomId)
+    }
 
     @Query("UPDATE chat_room SET worker_id = null, latest_error_message = null WHERE id = :chatRoomId")
     suspend fun clearRequestState(chatRoomId: Long)

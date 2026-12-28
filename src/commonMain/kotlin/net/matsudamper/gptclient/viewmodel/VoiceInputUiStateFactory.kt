@@ -95,6 +95,9 @@ internal class VoiceInputUiStateFactory(
                     },
                 )
             },
+            usage = CreateUsageUiStateUseCase().create(
+                usages = state.usages.filter { it.voiceInputId == current?.id },
+            ),
             listener = listener,
         )
     }

@@ -43,6 +43,7 @@ import net.matsudamper.gptclient.room.entity.BuiltinProjectId
 import net.matsudamper.gptclient.room.entity.Chat
 import net.matsudamper.gptclient.room.entity.ChatRoom
 import net.matsudamper.gptclient.room.entity.ChatRoomId
+import net.matsudamper.gptclient.room.entity.ChatUsage
 import net.matsudamper.gptclient.room.entity.ProjectId
 import net.matsudamper.gptclient.ui.ChatListUiState
 import net.matsudamper.gptclient.ui.chat.ChatErrorMessageComposableInterface
@@ -50,6 +51,7 @@ import net.matsudamper.gptclient.ui.chat.ChatErrorMessageRetryComposableInterfac
 import net.matsudamper.gptclient.ui.chat.JsonUiMessageComposableInterface
 import net.matsudamper.gptclient.ui.chat.TextMessageComposableInterface
 import net.matsudamper.gptclient.ui.component.ChatFooterImage
+import net.matsudamper.gptclient.ui.component.UsageUiState
 import net.matsudamper.gptclient.ui.jsonui.UiNode
 import net.matsudamper.gptclient.util.EventSender
 
@@ -191,6 +193,7 @@ class ChatViewModel(
             enableSend = false,
             imageAttachmentBlocked = false,
             addImageButtonEnabled = false,
+            usage = createUsageUiState(viewModelStateFlow.value),
         ),
     ).also { uiState ->
         viewModelScope.launch {
@@ -229,6 +232,13 @@ class ChatViewModel(
                             hasUnreadableImage = hasUnreadableImage,
                         )
                     }
+                }
+            }
+        }
+        viewModelScope.launch {
+            chatRoomIdFlow().collectLatest { roomId ->
+                appDatabase.chatUsageDao().get(chatRoomId = roomId.value).collectLatest { usages ->
+                    viewModelStateFlow.update { it.copy(usages = usages) }
                 }
             }
         }
@@ -326,6 +336,7 @@ class ChatViewModel(
                             }
                         },
                         errorDialogMessage = viewModelState.errorDialogMessage,
+                        usage = createUsageUiState(viewModelState),
                     )
                 }
             }
@@ -447,6 +458,15 @@ class ChatViewModel(
         return viewModelStateFlow
             .mapNotNull { it.roomInfo?.room?.id }
             .distinctUntilChanged()
+    }
+
+    private fun createUsageUiState(viewModelState: ViewModelState): UsageUiState {
+        val model = viewModelState.roomInfo?.room?.modelKey?.let(::findModel)
+        return if (model is ChatGptModel.Local) {
+            UsageUiState.NotRecorded(message = "ローカルモデルのため料金はかかりません")
+        } else {
+            CreateUsageUiStateUseCase().create(usages = viewModelState.usages)
+        }
     }
 
     private fun cancelRequest() {
@@ -657,6 +677,7 @@ class ChatViewModel(
     private data class ViewModelState(
         val roomInfo: RoomInfo? = null,
         val chats: List<Chat> = listOf(),
+        val usages: List<ChatUsage> = listOf(),
         val hasUnreadableImage: Boolean = false,
         val selectedMedia: List<ChatFooterImage> = listOf(),
         val isMediaLoading: Boolean = false,

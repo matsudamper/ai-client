@@ -36,6 +36,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
@@ -88,6 +89,8 @@ import compose.icons.feathericons.Trash2
 import net.matsudamper.gptclient.ui.component.ModelSelectorDialog
 import net.matsudamper.gptclient.ui.component.ModelSelectorUiState
 import net.matsudamper.gptclient.ui.component.SelectableListItem
+import net.matsudamper.gptclient.ui.component.UsageMenuContent
+import net.matsudamper.gptclient.ui.component.UsageUiState
 import net.matsudamper.gptclient.ui.theme.AppTheme
 
 private val HorizontalPadding = 12.dp
@@ -118,6 +121,7 @@ data class VoiceInputUiState(
     val correctButtonEnabled: Boolean,
     val correctionModelSelector: ModelSelectorUiState,
     val history: List<HistoryItem>,
+    val usage: UsageUiState,
     val listener: Listener,
 ) {
     data class RecognitionMethod(
@@ -271,6 +275,7 @@ fun VoiceInputScreen(
                         Icon(imageVector = FeatherIcons.Clock, contentDescription = "録音履歴")
                     }
                     OptionMenu(
+                        usage = uiState.usage,
                         correctionModelName = uiState.correctionModelSelector.selectedModelName,
                         audioCompressionLabel = uiState.audioCompressionLabel,
                         onClickCorrectionModel = { visibleCorrectionModelDialog = true },
@@ -345,6 +350,7 @@ fun VoiceInputScreen(
 
 @Composable
 private fun OptionMenu(
+    usage: UsageUiState,
     correctionModelName: String,
     audioCompressionLabel: String,
     onClickCorrectionModel: () -> Unit,
@@ -360,13 +366,15 @@ private fun OptionMenu(
             onDismissRequest = { expanded = false },
         ) {
             DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                UsageMenuContent(usage = usage)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 DropdownMenuItem(
                     onClick = {
                         expanded = false
                         onClickCorrectionModel()
                     },
                     text = { Text("文章の修正に使うモデル") },
-                    shape = MenuDefaults.leadingItemShape,
+                    shape = MenuDefaults.middleItemShape,
                     supportingText = { Text(correctionModelName) },
                 )
                 DropdownMenuItem(
@@ -914,6 +922,7 @@ private fun createPreviewUiState(
             },
         ),
         history = listOf(),
+        usage = UsageUiState.NotRecorded(message = "トークン数の記録がありません"),
         listener = object : VoiceInputUiState.Listener {
             override fun onClickRecord() = Unit
             override fun onErrorMessageShown() = Unit

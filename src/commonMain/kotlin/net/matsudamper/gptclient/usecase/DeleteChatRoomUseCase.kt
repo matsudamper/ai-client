@@ -22,9 +22,6 @@ class DeleteChatRoomUseCase(private val appDatabase: AppDatabase) {
             deleteFile(imageUri)
         }
 
-        appDatabase.chatDao().deleteByChatRoomId(
-            chatRoomId = chatRoomId.value,
-        )
-        appDatabase.chatRoomDao().delete(chatRoomId = chatRoomId.value)
+        appDatabase.chatRoomDao().deleteWithContents(chatRoomId = chatRoomId.value)
     }
 }

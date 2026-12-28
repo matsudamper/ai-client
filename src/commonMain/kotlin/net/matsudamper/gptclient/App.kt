@@ -205,6 +205,7 @@ fun App(
                             val koin = getKoin()
                             VoiceInputViewModel(
                                 voiceInputDao = koin.get<AppDatabase>().voiceInputDao(),
+                                voiceInputUsageDao = koin.get<AppDatabase>().voiceInputUsageDao(),
                                 deleteVoiceInputUseCase = createDeleteVoiceInputUseCase(),
                                 settingDataStore = koin.get(),
                                 audioStorage = koin.get(),

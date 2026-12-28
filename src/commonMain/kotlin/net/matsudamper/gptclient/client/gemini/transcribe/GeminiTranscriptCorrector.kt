@@ -9,8 +9,10 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import net.matsudamper.gptclient.client.AiClient
 import net.matsudamper.gptclient.client.gemini.GeminiRequest
 import net.matsudamper.gptclient.client.gemini.GeminiResponse
+import net.matsudamper.gptclient.client.gemini.toBilledUsage
 import net.matsudamper.gptclient.client.gemini.transcribe.GeminiHttp.bodyOrThrow
 import net.matsudamper.gptclient.entity.ChatGptModel
 import net.matsudamper.gptclient.voice.VoiceAudioEncoder
@@ -20,7 +22,11 @@ class GeminiTranscriptCorrector(
     private val model: ChatGptModel.Remote.Gemini,
     private val audioEncoder: VoiceAudioEncoder?,
 ) {
-    suspend fun correct(wavFile: File, transcript: String): String {
+    suspend fun correct(
+        wavFile: File,
+        transcript: String,
+        onUsage: suspend (AiClient.AiResponse.Usage) -> Unit,
+    ): String {
         return GeminiHttp.createClient().use { client ->
             GeminiAudioSource.use(client = client, apiKey = apiKey, wavFile = wavFile, audioEncoder = audioEncoder) { audioSource ->
                 val request = createRequest(audioSource = audioSource, transcript = transcript)
@@ -34,10 +40,13 @@ class GeminiTranscriptCorrector(
                 } catch (_: HttpRequestTimeoutException) {
                     throw GeminiVoiceException("Gemini から ${REQUEST_TIMEOUT.inWholeMinutes} 分以内に応答がありませんでした")
                 }
-                GeminiHttp.responseJson.decodeFromString(
+                val geminiResponse = GeminiHttp.responseJson.decodeFromString(
                     GeminiResponse.serializer(),
                     response.bodyOrThrow(),
-                ).toCorrectedText()
+                )
+                val usage = geminiResponse.toBilledUsage(requestedModelName = model.apiModelName)
+                if (usage != null) onUsage(usage)
+                geminiResponse.toCorrectedText()
             }
         }
     }

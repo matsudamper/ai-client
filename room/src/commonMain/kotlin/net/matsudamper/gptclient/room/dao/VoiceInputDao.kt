@@ -3,6 +3,7 @@ package net.matsudamper.gptclient.room.dao
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 import net.matsudamper.gptclient.room.entity.VoiceInput
 
@@ -40,4 +41,13 @@ interface VoiceInputDao {
 
     @Query("DELETE FROM voice_input WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM voice_input_usage WHERE voice_input_id = :id")
+    suspend fun deleteUsages(id: Long)
+
+    @Transaction
+    suspend fun deleteWithUsages(id: Long) {
+        deleteUsages(id)
+        delete(id)
+    }
 }

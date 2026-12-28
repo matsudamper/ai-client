@@ -21,7 +21,16 @@ internal data class GeminiInteractionRequest(
 internal data class GeminiInteractionResponse(
     @SerialName("status") val status: String? = null,
     @SerialName("steps") val steps: List<Step> = listOf(),
+    @SerialName("usage") val usage: Usage? = null,
 ) {
+    @Serializable
+    data class Usage(
+        @SerialName("total_input_tokens") val totalInputTokens: Int? = null,
+        @SerialName("total_cached_tokens") val totalCachedTokens: Int? = null,
+        @SerialName("total_output_tokens") val totalOutputTokens: Int? = null,
+        @SerialName("total_thought_tokens") val totalThoughtTokens: Int? = null,
+    )
+
     @Serializable
     data class Step(
         @SerialName("type") val type: String? = null,

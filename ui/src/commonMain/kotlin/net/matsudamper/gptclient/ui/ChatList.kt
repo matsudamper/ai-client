@@ -58,6 +58,8 @@ import net.matsudamper.gptclient.ui.chat.LoadingMessageComposableInterface
 import net.matsudamper.gptclient.ui.chat.TextMessageComposableInterface
 import net.matsudamper.gptclient.ui.component.ChatFooter
 import net.matsudamper.gptclient.ui.component.ChatFooterImage
+import net.matsudamper.gptclient.ui.component.UsageMenu
+import net.matsudamper.gptclient.ui.component.UsageUiState
 import net.matsudamper.gptclient.ui.theme.AppTheme
 
 data class ChatListUiState(
@@ -70,9 +72,11 @@ data class ChatListUiState(
     val enableSend: Boolean,
     val imageAttachmentBlocked: Boolean,
     val addImageButtonEnabled: Boolean,
+    val usage: UsageUiState,
     val listener: Listener,
 ) {
     data class ModelInfo(val modelName: String, val description: String?)
+
     sealed interface Message {
         val uiSet: ChatMessageComposableInterface
 
@@ -125,6 +129,9 @@ public fun ChatList(
                 },
                 title = {
                     Text(text = uiState.title)
+                },
+                actions = {
+                    UsageMenu(usage = uiState.usage)
                 },
             )
         },
@@ -371,6 +378,7 @@ internal fun ChatListPreviewContent(isDark: Boolean, addImageButtonEnabled: Bool
                     enableSend = true,
                     imageAttachmentBlocked = false,
                     addImageButtonEnabled = addImageButtonEnabled,
+                    usage = UsageUiState.NotRecorded(message = "トークン数の記録がありません"),
                     listener = object : ChatListUiState.Listener {
                         override fun onClickImage() = Unit
                         override fun onClickVoice() = Unit
