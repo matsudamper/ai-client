@@ -13,6 +13,9 @@ import net.matsudamper.gptclient.localmodel.localModelFeatureModule
 import net.matsudamper.gptclient.room.AppDatabase
 import net.matsudamper.gptclient.room.RoomPlatformBuilder
 import net.matsudamper.gptclient.viewmodel.AddRequestUseCase
+import net.matsudamper.gptclient.voice.AndroidVoiceAudioRecorder
+import net.matsudamper.gptclient.voice.VoiceAudioRecorder
+import net.matsudamper.gptclient.voice.VoiceAudioStorage
 import net.matsudamper.gptclient.worker.AndroidWorkManagerScheduler
 import org.koin.android.ext.android.get
 import org.koin.core.context.startKoin
@@ -48,6 +51,11 @@ class Application : Application() {
                             context = get(),
                         )
                     }
+                    single<VoiceAudioStorage> {
+                        // 録音は自動バックアップの容量上限を超えやすく、超えると他のデータもバックアップされなくなる
+                        VoiceAudioStorage(directory = noBackupFilesDir.resolve("voice_input"))
+                    }
+                    single<VoiceAudioRecorder> { AndroidVoiceAudioRecorder(context = get()) }
                 },
                 localModelFeatureModule(),
             )

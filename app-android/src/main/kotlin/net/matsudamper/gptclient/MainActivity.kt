@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
+import net.matsudamper.gptclient.entity.VoiceInput
 import net.matsudamper.gptclient.localmodel.EXTRA_OPEN_LOCAL_MODEL_SETTINGS
 import net.matsudamper.gptclient.navigation.Navigator
 import net.matsudamper.gptclient.room.entity.BuiltinProjectId
@@ -20,6 +21,7 @@ import org.koin.dsl.module
 
 class MainActivity : ComponentActivity() {
     private val mediaRequest = AndroidMediaRequest(this)
+    private val microphonePermissionRequest = AndroidMicrophonePermissionRequest(this)
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -34,6 +36,7 @@ class MainActivity : ComponentActivity() {
             listOf(
                 module {
                     factory<MediaRequest> { mediaRequest }
+                    factory<MicrophonePermissionRequest> { microphonePermissionRequest }
                 },
             ),
         )
@@ -46,7 +49,7 @@ class MainActivity : ComponentActivity() {
             requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
-        launchNavigationRequestState.value = createLaunchNavigationRequest(intent)
+        requestLaunchNavigation(intent)
 
         setContent {
             App(
@@ -59,7 +62,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        requestLaunchNavigation(intent)
+    }
+
+    /** 画面の回転などで Activity が再生成されると、同じ Intent がもう一度渡されるため、処理済みの印を付ける */
+    private fun requestLaunchNavigation(intent: Intent) {
+        if (intent.getBooleanExtra(EXTRA_LAUNCH_NAVIGATION_HANDLED, false)) return
         launchNavigationRequestState.value = createLaunchNavigationRequest(intent)
+        intent.putExtra(EXTRA_LAUNCH_NAVIGATION_HANDLED, true)
     }
 
     private fun createLaunchNavigationRequest(intent: Intent): LaunchNavigationRequest {
@@ -78,9 +88,12 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun getProjectNavigatorFromIntent(intent: Intent): Navigator.Project? {
+    private fun getProjectNavigatorFromIntent(intent: Intent): Navigator? {
         val title = intent.getStringExtra(EXTRA_SHORTCUT_PROJECT_TITLE) ?: return null
         val builtinProjectId = intent.getStringExtra(EXTRA_SHORTCUT_BUILTIN_PROJECT_ID)
+        if (builtinProjectId == BuiltinProjectId.VoiceInput.id) {
+            return Navigator.VoiceInput.create(voiceInputId = null)
+        }
         if (builtinProjectId != null) {
             return Navigator.Project(
                 title = title,
@@ -101,5 +114,9 @@ class MainActivity : ComponentActivity() {
         val chatRoomIdString = intent.getStringExtra(EXTRA_CHATROOM_ID) ?: return null
         val chatRoomIdLong = chatRoomIdString.toLongOrNull() ?: return null
         return ChatRoomId(chatRoomIdLong)
+    }
+
+    private companion object {
+        private const val EXTRA_LAUNCH_NAVIGATION_HANDLED = "launchNavigationHandled"
     }
 }

@@ -51,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import java.time.Instant
@@ -73,6 +72,7 @@ sealed interface ProjectScreenTestTag {
 
 data class ProjectUiState(
     val projectName: String,
+    val menuButtonVisible: Boolean,
     val selectedMedia: List<ChatFooterImage>,
     val systemMessage: SystemMessage,
     val visibleMediaLoading: Boolean,
@@ -183,7 +183,9 @@ fun ProjectScreen(
                 BasicTextField(
                     modifier = Modifier.fillMaxWidth(),
                     state = newNameState,
-                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     decorator = {
                         TextFieldDefaults.DecorationBox(
@@ -220,29 +222,31 @@ fun ProjectScreen(
                     Text(text = uiState.projectName)
                 },
                 actions = {
-                    var visibleMenu by remember { mutableStateOf(false) }
-                    if (visibleMenu) {
-                        DropdownMenu(
-                            expanded = true,
-                            onDismissRequest = { visibleMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text("名前変更")
-                                },
-                                onClick = { visibleChangeNameDialog = true },
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text("削除")
-                                },
-                                onClick = { visibleDeleteDialog = true },
-                            )
+                    if (uiState.menuButtonVisible) {
+                        var visibleMenu by remember { mutableStateOf(false) }
+                        if (visibleMenu) {
+                            DropdownMenu(
+                                expanded = true,
+                                onDismissRequest = { visibleMenu = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text("名前変更")
+                                    },
+                                    onClick = { visibleChangeNameDialog = true },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text("削除")
+                                    },
+                                    onClick = { visibleDeleteDialog = true },
+                                )
+                            }
                         }
-                    }
 
-                    IconButton(onClick = { visibleMenu = !visibleMenu }) {
-                        Icon(imageVector = Icons.Default.MoreVert, contentDescription = null)
+                        IconButton(onClick = { visibleMenu = !visibleMenu }) {
+                            Icon(imageVector = Icons.Default.MoreVert, contentDescription = null)
+                        }
                     }
                 },
             )
@@ -371,10 +375,13 @@ fun ProjectScreen(
                     visibleMediaLoading = uiState.visibleMediaLoading,
                     enableSend = uiState.enableSend,
                     imageAttachmentBlocked = uiState.imageAttachmentBlocked,
+                    addImageButtonEnabled = true,
                     onClickSend = {
-                        if (uiState.listener.send(state.text.toString())) {
+                        val sent = uiState.listener.send(state.text.toString())
+                        if (sent) {
                             state.clearText()
                         }
+                        sent
                     },
                 )
             }
