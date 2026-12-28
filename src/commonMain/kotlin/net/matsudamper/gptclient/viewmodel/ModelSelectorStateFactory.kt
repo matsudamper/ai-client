@@ -15,11 +15,12 @@ internal object ModelSelectorStateFactory {
         onSelectModel: (ChatGptModel) -> Unit,
         onChangeGeminiBillingKey: (selectionKey: String, enabled: Boolean) -> Unit,
         requiresImage: Boolean,
+        requiresAudio: Boolean,
     ): ModelSelectorUiState {
         val selectableModels = createSelectableModels(
             activeLocalModelKeys = activeLocalModelKeys,
             localModelDefs = localModelDefs,
-        )
+        ).filter { model -> !requiresAudio || model.enableAudio }
 
         return ModelSelectorUiState(
             selectedModelName = selectedModel?.displayName ?: "モデルを選択",

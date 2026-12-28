@@ -15,6 +15,11 @@ interface AiClient {
 
             data class ImageNotSupported(override val message: String = "画像をサポートしていないモデルです") : ErrorReason
 
+            data class EmptyResponse(
+                override val message: String,
+                val usage: AiResponse.Usage?,
+            ) : ErrorReason
+
             data class Unknown(override val message: String) : ErrorReason
         }
     }
@@ -47,7 +52,15 @@ interface AiClient {
 
     data class AiResponse(
         val choices: List<Choice>,
+        val usage: Usage?,
     ) {
+        data class Usage(
+            val modelName: String,
+            val inputTokens: Int,
+            val cachedInputTokens: Int,
+            val outputTokens: Int,
+        )
+
         data class Choice(
             val message: Message,
         ) {

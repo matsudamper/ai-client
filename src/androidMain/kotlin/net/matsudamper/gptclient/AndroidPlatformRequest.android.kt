@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class AndroidPlatformRequest(private val context: Context) : PlatformRequest {
+    override val isShareTextSupported: Boolean = true
 
     override suspend fun readImageData(uri: String): PlatformRequest.ImageData? {
         return withContext(Dispatchers.IO) {
@@ -27,14 +28,22 @@ class AndroidPlatformRequest(private val context: Context) : PlatformRequest {
                 null
             } ?: return@withContext null
 
-            val mimeType = context.contentResolver.getType(parsedUri)
-                ?: parsedUri.toMimeType()
-                ?: return@withContext null
+            val mimeType = resolveMimeType(parsedUri) ?: return@withContext null
 
             PlatformRequest.ImageData(
                 bytes = bytes,
                 mimeType = mimeType,
             )
+        }
+    }
+
+    override suspend fun isImageReadable(uri: String): Boolean {
+        return withContext(Dispatchers.IO) {
+            val parsedUri = uri.toUri()
+            runCatching {
+                context.contentResolver.openInputStream(parsedUri)?.use { true } == true &&
+                    resolveMimeType(parsedUri) != null
+            }.getOrDefault(false)
         }
     }
 
@@ -65,6 +74,18 @@ class AndroidPlatformRequest(private val context: Context) : PlatformRequest {
         val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         val clip = android.content.ClipData.newPlainText("Copied Text", text)
         clipboard.setPrimaryClip(clip)
+    }
+
+    override fun shareText(text: String) {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(
+            Intent.createChooser(sendIntent, null).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+        )
     }
 
     override suspend fun prepareImage(
@@ -168,6 +189,10 @@ class AndroidPlatformRequest(private val context: Context) : PlatformRequest {
             }
             bitmap.compress(compressFormat, LOSSY_IMAGE_QUALITY, outputStream)
         }
+    }
+
+    private fun resolveMimeType(uri: Uri): String? {
+        return context.contentResolver.getType(uri) ?: uri.toMimeType()
     }
 
     private fun Uri.toMimeType(): String? {
