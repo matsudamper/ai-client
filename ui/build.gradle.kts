@@ -8,7 +8,11 @@ plugins {
 
 kotlin {
     androidLibrary {
-        compileSdk = libs.versions.androidCompileSdk.get().toInt()
+        compileSdk {
+            version = release(libs.versions.androidCompileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.androidCompileSdkMinor.get().toInt()
+            }
+        }
         namespace = "net.matsudamper.gptclient.ui"
         minSdk = libs.versions.androidMinSdk.get().toInt()
     }
@@ -21,7 +25,7 @@ kotlin {
                 implementation(compose.runtime)
                 implementation(compose.ui)
                 implementation(compose.uiUtil)
-                implementation(compose.material3)
+                implementation(libs.composeMaterial3)
                 implementation(libs.composeMaterialIconsExtended)
                 implementation(compose.foundation)
                 implementation(libs.composeIcons)

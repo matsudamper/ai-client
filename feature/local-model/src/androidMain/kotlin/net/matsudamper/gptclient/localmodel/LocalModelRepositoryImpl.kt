@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.google.mlkit.genai.common.DownloadStatus
+import com.google.mlkit.genai.common.ExperimentalGenAiApi
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
@@ -266,6 +267,7 @@ internal class LocalModelRepositoryImpl(
         }
     }
 
+    @OptIn(ExperimentalGenAiApi::class)
     private suspend fun GenerativeModel.toLocalModelState(): LocalModelState {
         val state = checkStatus().toLocalModelState()
         if (state.status != LocalModelStatus.DOWNLOADED) return state

@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.coroutines.CancellationException
+import com.google.mlkit.genai.common.ExperimentalGenAiApi
 import com.google.mlkit.genai.prompt.GenerateContentRequest
 import com.google.mlkit.genai.prompt.GenerateTypedContentResponse
 import com.google.mlkit.genai.prompt.Generation
@@ -90,6 +91,7 @@ internal class MlKitAiClient(
                             ),
                         ),
                     ),
+                    usage = null,
                 ),
             )
         } catch (e: CancellationException) {
@@ -105,6 +107,7 @@ internal class MlKitAiClient(
         }
     }
 
+    @OptIn(ExperimentalGenAiApi::class)
     private suspend fun com.google.mlkit.genai.prompt.GenerativeModel.generateStructuredJson(
         request: GenerateContentRequest,
         schema: AiClient.JsonSchema,

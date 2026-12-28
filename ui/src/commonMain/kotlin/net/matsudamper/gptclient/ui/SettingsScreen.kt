@@ -43,8 +43,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight
 import net.matsudamper.gptclient.ui.platform.BackHandler
+import net.matsudamper.gptclient.ui.theme.AppTheme
 
 private enum class SettingsRoute {
     TOP,
@@ -686,9 +685,7 @@ private fun SettingItem(
 internal fun SettingsScreenPreviewContent(
     isDark: Boolean,
 ) {
-    MaterialTheme(
-        colorScheme = if (isDark) darkColorScheme() else lightColorScheme(),
-    ) {
+    AppTheme(isDark = isDark) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
         ) {
@@ -712,9 +709,7 @@ internal fun SettingsScreenPreviewContent(
 internal fun SettingsApiKeyScreenPreviewContent(
     isDark: Boolean,
 ) {
-    MaterialTheme(
-        colorScheme = if (isDark) darkColorScheme() else lightColorScheme(),
-    ) {
+    AppTheme(isDark = isDark) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
         ) {
@@ -765,9 +760,7 @@ internal fun SettingsModelScreenPreviewContent(
             listOf()
         }
 
-    MaterialTheme(
-        colorScheme = if (isDark) darkColorScheme() else lightColorScheme(),
-    ) {
+    AppTheme(isDark = isDark) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
         ) {
