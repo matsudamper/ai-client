@@ -105,7 +105,7 @@ class ChatGptClient(
         Log.d("Response", responseJson)
         return try {
             val gptResponse = Json.decodeFromString(GptResponse.serializer(), responseJson)
-            AiClient.GptResult.Success(gptResponse.toAiResponse())
+            AiClient.GptResult.Success(gptResponse.toAiResponse(modelName = model.apiModelName))
         } catch (e: SerializationException) {
             e.printStackTrace()
             AiClient.GptResult.Error(AiClient.GptResult.ErrorReason.Unknown(responseJson))
@@ -119,7 +119,7 @@ class ChatGptClient(
             ignoreUnknownKeys = true
         }
 
-        private fun GptResponse.toAiResponse(): AiClient.AiResponse {
+        private fun GptResponse.toAiResponse(modelName: String): AiClient.AiResponse {
             return AiClient.AiResponse(
                 choices = choices.map { choice ->
                     AiClient.AiResponse.Choice(
@@ -134,6 +134,12 @@ class ChatGptClient(
                         ),
                     )
                 },
+                usage = AiClient.AiResponse.Usage(
+                    modelName = modelName,
+                    inputTokens = usage.promptTokens,
+                    cachedInputTokens = usage.promptTokensDetails.cachedTokens ?: 0,
+                    outputTokens = usage.completionTokens,
+                ),
             )
         }
     }

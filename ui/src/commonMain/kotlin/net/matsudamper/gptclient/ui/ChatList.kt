@@ -1,6 +1,7 @@
 package net.matsudamper.gptclient.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
@@ -29,20 +32,35 @@ import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import java.io.Serializable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.runningReduce
+import kotlinx.coroutines.isActive
 import net.matsudamper.gptclient.ui.chat.ChatMessageComposableInterface
+import net.matsudamper.gptclient.ui.chat.LoadingMessageComposableInterface
 import net.matsudamper.gptclient.ui.chat.TextMessageComposableInterface
 import net.matsudamper.gptclient.ui.component.ChatFooter
 import net.matsudamper.gptclient.ui.component.ChatFooterImage
+import net.matsudamper.gptclient.ui.component.UsageMenu
+import net.matsudamper.gptclient.ui.component.UsageUiState
+import net.matsudamper.gptclient.ui.theme.AppTheme
 
 data class ChatListUiState(
     val items: List<Message>,
@@ -53,9 +71,12 @@ data class ChatListUiState(
     val errorDialogMessage: String?,
     val enableSend: Boolean,
     val imageAttachmentBlocked: Boolean,
+    val addImageButtonEnabled: Boolean,
+    val usage: UsageUiState,
     val listener: Listener,
 ) {
     data class ModelInfo(val modelName: String, val description: String?)
+
     sealed interface Message {
         val uiSet: ChatMessageComposableInterface
 
@@ -109,6 +130,9 @@ public fun ChatList(
                 title = {
                     Text(text = uiState.title)
                 },
+                actions = {
+                    UsageMenu(usage = uiState.usage)
+                },
             )
         },
     ) { innerPadding ->
@@ -116,9 +140,20 @@ public fun ChatList(
             modifier = Modifier.fillMaxSize()
                 .padding(innerPadding),
         ) {
+            val listState = rememberLazyListState()
+            var lastScrolledMessageCount by rememberSaveable { mutableStateOf<MessageCount?>(null) }
+            ScrollToNewMessageEffect(
+                listState = listState,
+                uiState = uiState,
+                lastScrolledMessageCount = lastScrolledMessageCount,
+                onScrolledMessageCountChange = { lastScrolledMessageCount = it },
+            )
+            val initialMessagesDisplayed = lastScrolledMessageCount != null
+            val loadingIndex = uiState.items.indexOfFirst { it.isLoading }.takeIf { it >= 0 }
             LazyColumn(
                 modifier = Modifier.fillMaxWidth()
                     .weight(1f),
+                state = listState,
             ) {
                 if (uiState.modelInfo != null) {
                     item {
@@ -128,8 +163,31 @@ public fun ChatList(
                         )
                     }
                 }
-                items(uiState.items) { item ->
-                    Box(modifier = Modifier.padding(vertical = 4.dp)) {
+                itemsIndexed(
+                    items = uiState.items,
+                    key = { index, item ->
+                        if (index == loadingIndex) {
+                            LOADING_ITEM_KEY
+                        } else {
+                            val messageIndex = if (loadingIndex != null && index > loadingIndex) index - 1 else index
+                            when (item) {
+                                is ChatListUiState.Message.Agent -> "agent-$messageIndex"
+                                is ChatListUiState.Message.User -> "user-$messageIndex"
+                            }
+                        }
+                    },
+                ) { _, item ->
+                    Box(
+                        modifier = Modifier
+                            .then(
+                                if (initialMessagesDisplayed) {
+                                    Modifier.animateItem(placementSpec = null, fadeOutSpec = null)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(vertical = 4.dp),
+                    ) {
                         when (item) {
                             is ChatListUiState.Message.Agent -> {
                                 AgentItem(
@@ -162,23 +220,139 @@ public fun ChatList(
                     selectedMedia = uiState.selectedImage,
                     visibleMediaLoading = uiState.visibleMediaLoading,
                     onClickSend = {
-                        if (uiState.listener.onClickSend(state.text.toString())) {
+                        val sent = uiState.listener.onClickSend(state.text.toString())
+                        if (sent) {
                             state.clearText()
                         }
+                        sent
                     },
                     enableSend = uiState.enableSend && state.text.isNotEmpty(),
                     imageAttachmentBlocked = uiState.imageAttachmentBlocked,
+                    addImageButtonEnabled = uiState.addImageButtonEnabled,
                 )
             }
         }
     }
 }
 
+private const val LOADING_ITEM_KEY = "loading"
+
+/** エラー表示が消えると同時に送信内容が追加されると合計は変わらないため、送信者ごとに数える */
+private data class MessageCount(
+    val user: Int,
+    val agent: Int,
+) : Serializable
+
+private data class LoadingItemPosition(
+    val index: Int?,
+    val size: Int?,
+    val isListAtEnd: Boolean,
+)
+
+private val ChatListUiState.Message.isLoading: Boolean
+    get() = uiSet is LoadingMessageComposableInterface
+
 @Composable
-internal fun ChatListPreviewContent(isDark: Boolean) {
-    MaterialTheme(
-        colorScheme = if (isDark) darkColorScheme() else lightColorScheme(),
-    ) {
+private fun ScrollToNewMessageEffect(
+    listState: LazyListState,
+    uiState: ChatListUiState,
+    lastScrolledMessageCount: MessageCount?,
+    onScrolledMessageCountChange: (MessageCount) -> Unit,
+) {
+    // エラー表示だけが会話より先に届くことがあるため、会話が読み込まれるまで待つ
+    val messagesLoaded = uiState.items.any { it is ChatListUiState.Message.User }
+    val messageCount = MessageCount(
+        user = uiState.items.count { it is ChatListUiState.Message.User },
+        agent = uiState.items.count { it is ChatListUiState.Message.Agent && !it.isLoading },
+    )
+    var isRevealingMessage by remember { mutableStateOf(false) }
+    LaunchedEffect(messagesLoaded, messageCount) {
+        if (!messagesLoaded || messageCount == lastScrolledMessageCount) return@LaunchedEffect
+
+        val headerCount = if (uiState.modelInfo != null) 1 else 0
+        val lastItemIndex = headerCount + uiState.items.lastIndex
+        if (lastScrolledMessageCount == null) {
+            listState.scrollToItem(
+                index = lastItemIndex,
+                scrollOffset = Int.MAX_VALUE,
+            )
+            onScrolledMessageCountChange(messageCount)
+        } else {
+            onScrolledMessageCountChange(messageCount)
+            val animateScrollToRevealMessage: suspend (Int) -> Unit = { index ->
+                isRevealingMessage = true
+                try {
+                    listState.animateScrollToRevealItem(index)
+                } finally {
+                    // 次のメッセージによる中断ではこの coroutine がキャンセルされるため、追従中のまま引き継ぐ
+                    if (currentCoroutineContext().isActive) {
+                        isRevealingMessage = false
+                    }
+                }
+            }
+            val newMessageIndex = uiState.items.indexOfLast { !it.isLoading }
+            if (uiState.items[newMessageIndex] is ChatListUiState.Message.User) {
+                animateScrollToRevealMessage(lastItemIndex)
+            } else {
+                val newMessageItemIndex = headerCount + newMessageIndex
+                val lastVisibleItem = listState.layoutInfo.visibleItemsInfo.lastOrNull()
+                val previousMessageItemIndex = newMessageItemIndex - 1
+                val isPreviousMessageEndHidden = when {
+                    lastVisibleItem == null -> false
+                    lastVisibleItem.index == previousMessageItemIndex -> {
+                        lastVisibleItem.offset + lastVisibleItem.size > listState.layoutInfo.viewportEndOffset
+                    }
+
+                    else -> lastVisibleItem.index < previousMessageItemIndex
+                }
+                val isReadingHistory = !isRevealingMessage && isPreviousMessageEndHidden
+                if (!isReadingHistory) {
+                    animateScrollToRevealMessage(newMessageItemIndex)
+                }
+            }
+        }
+    }
+    LaunchedEffect(messagesLoaded, messageCount) {
+        // ローディングは表示後に経過時間などが加わって高さが増える
+        snapshotFlow {
+            val loadingItem = listState.layoutInfo.visibleItemsInfo.lastOrNull { it.key == LOADING_ITEM_KEY }
+            LoadingItemPosition(
+                index = loadingItem?.index,
+                size = loadingItem?.size,
+                isListAtEnd = !listState.canScrollForward,
+            )
+        }.runningReduce { previous, current ->
+            if (previous.isListAtEnd && previous.size != null && current.index != null && previous.size != current.size) {
+                listState.animateScrollToRevealItem(current.index)
+            }
+            current
+        }.collect()
+    }
+}
+
+/**
+ * 画面に収まる項目は全体が見える位置、収まらない項目は先頭から読める位置で止まる。
+ *
+ * animateScrollToItem だけでは画面外の項目へほぼ一瞬で移動してしまうため、
+ * 描画される前に一度スクロールして戻し、実際の移動量を測ってからアニメーションする。
+ * スクロールは同期的に再計測を起こし、コンポジションの適用中に行うとクラッシュするため、フレームの先頭で測る。
+ */
+private suspend fun LazyListState.animateScrollToRevealItem(index: Int) {
+    val distance = withFrameNanos {
+        val scrolledDistance = dispatchRawDelta(layoutInfo.viewportSize.height.toFloat())
+        val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        dispatchRawDelta(-scrolledDistance)
+        if (item != null) scrolledDistance + item.offset.coerceAtMost(0) else null
+    }
+    if (distance != null) {
+        animateScrollBy(distance)
+    }
+    animateScrollToItem(index)
+}
+
+@Composable
+internal fun ChatListPreviewContent(isDark: Boolean, addImageButtonEnabled: Boolean) {
+    AppTheme(isDark = isDark) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
         ) {
@@ -203,6 +377,8 @@ internal fun ChatListPreviewContent(isDark: Boolean) {
                     errorDialogMessage = null,
                     enableSend = true,
                     imageAttachmentBlocked = false,
+                    addImageButtonEnabled = addImageButtonEnabled,
+                    usage = UsageUiState.NotRecorded(message = "トークン数の記録がありません"),
                     listener = object : ChatListUiState.Listener {
                         override fun onClickImage() = Unit
                         override fun onClickVoice() = Unit

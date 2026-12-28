@@ -42,7 +42,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -56,6 +56,7 @@ import compose.icons.feathericons.Image
 import compose.icons.feathericons.Mic
 import net.engawapg.lib.zoomable.rememberZoomState
 import net.engawapg.lib.zoomable.zoomable
+import net.matsudamper.gptclient.ui.DISABLED_CONTENT_ALPHA
 
 data class ChatFooterImage(
     val imageUri: String,
@@ -83,9 +84,10 @@ internal fun ChatFooter(
     visibleMediaLoading: Boolean,
     enableSend: Boolean,
     imageAttachmentBlocked: Boolean,
+    addImageButtonEnabled: Boolean,
     onClickAddImage: () -> Unit,
     onClickVoice: () -> Unit,
-    onClickSend: () -> Unit,
+    onClickSend: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val showImageState = remember { mutableStateOf<ChatFooterImage?>(null) }
@@ -204,6 +206,7 @@ internal fun ChatFooter(
             onClickSend = onClickSend,
             enableSend = enableSend,
             imageAttachmentBlocked = imageAttachmentBlocked,
+            addImageButtonEnabled = addImageButtonEnabled,
         )
     }
 }
@@ -213,22 +216,31 @@ private fun FooterTextSection(
     textFieldState: TextFieldState,
     enableSend: Boolean,
     imageAttachmentBlocked: Boolean,
+    addImageButtonEnabled: Boolean,
     onClickSelectImage: () -> Unit,
     onClickVoice: () -> Unit,
-    onClickSend: () -> Unit,
+    onClickSend: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val keyboardController = LocalSoftwareKeyboardController.current
     Row(
         modifier = modifier
             .height(IntrinsicSize.Min)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { onClickSelectImage() }) {
+        IconButton(
+            onClick = { onClickSelectImage() },
+            enabled = addImageButtonEnabled,
+        ) {
             Icon(
                 imageVector = FeatherIcons.Image,
                 contentDescription = "add image",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (addImageButtonEnabled) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
+                },
             )
         }
         Row(
@@ -243,7 +255,9 @@ private fun FooterTextSection(
                     .fillMaxHeight()
                     .weight(1f),
                 state = textFieldState,
-                textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 decorator = {
                     Box(contentAlignment = Alignment.CenterStart) {
@@ -265,7 +279,11 @@ private fun FooterTextSection(
         }
 
         IconButton(
-            onClick = { onClickSend() },
+            onClick = {
+                if (onClickSend()) {
+                    keyboardController?.hide()
+                }
+            },
             enabled = enableSend,
         ) {
             Icon(
