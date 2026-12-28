@@ -2,9 +2,6 @@ package net.matsudamper.gptclient
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -18,11 +15,15 @@ import net.matsudamper.gptclient.MediaRequest
 import net.matsudamper.gptclient.datastore.SettingDataStore
 import net.matsudamper.gptclient.datastore.ThemeMode
 import net.matsudamper.gptclient.navigation.Navigator
+import net.matsudamper.gptclient.room.AppDatabase
 import net.matsudamper.gptclient.ui.ChatListUiState
 import net.matsudamper.gptclient.ui.NewChatUiState
 import net.matsudamper.gptclient.ui.ProjectUiState
 import net.matsudamper.gptclient.ui.SettingsScreenUiState
+import net.matsudamper.gptclient.ui.VoiceInputUiState
+import net.matsudamper.gptclient.ui.theme.AppTheme
 import net.matsudamper.gptclient.usecase.DeleteChatRoomUseCase
+import net.matsudamper.gptclient.usecase.DeleteVoiceInputUseCase
 import net.matsudamper.gptclient.viewmodel.AddRequestUseCase
 import net.matsudamper.gptclient.viewmodel.AppNavigationViewModel
 import net.matsudamper.gptclient.viewmodel.ChatViewModel
@@ -30,6 +31,7 @@ import net.matsudamper.gptclient.viewmodel.MainScreenViewModel
 import net.matsudamper.gptclient.viewmodel.NewChatViewModel
 import net.matsudamper.gptclient.viewmodel.ProjectViewModel
 import net.matsudamper.gptclient.viewmodel.SettingViewModel
+import net.matsudamper.gptclient.viewmodel.VoiceInputViewModel
 import org.koin.java.KoinJavaComponent.getKoin
 
 @Composable
@@ -49,9 +51,7 @@ fun App(
 
     SyncSystemBarsAppearance(isDark = isDark)
 
-    MaterialTheme(
-        colorScheme = if (isDark) darkColorScheme() else lightColorScheme(),
-    ) {
+    AppTheme(isDark = isDark) {
         val viewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current) {
             "No ViewModelStoreOwner was provided via LocalViewModelStoreOwner"
         }
@@ -105,6 +105,7 @@ fun App(
                                 insertDataAndAddRequestUseCase = createInsertDataAndAddRequestUseCase(),
                                 appDatabase = koin.get(),
                                 localModelRepository = koin.get(),
+                                platformRequest = koin.get(),
                             )
                         }
                         LaunchedEffect(viewModel, providePlatformRequest) {
@@ -152,6 +153,7 @@ fun App(
                                 deleteChatRoomUseCase = DeleteChatRoomUseCase(
                                     appDatabase = getKoin().get(),
                                 ),
+                                deleteVoiceInputUseCase = createDeleteVoiceInputUseCase(),
                             )
                         }
                         LaunchedEffect(viewModel, providePlatformRequest) {
@@ -192,6 +194,46 @@ fun App(
                         }
 
                         return viewModel.uiStateFlow.collectAsState().value
+                    }
+
+                    @Composable
+                    override fun provideVoiceInputUiState(
+                        navigator: Navigator.VoiceInput,
+                    ): VoiceInputUiState {
+                        // 他の画面へ移動しても録音や認識を続けるため、画面ではなくアプリ全体の ViewModelStore に置く
+                        val viewModel = viewModel(viewModelStoreOwner) {
+                            val koin = getKoin()
+                            VoiceInputViewModel(
+                                voiceInputDao = koin.get<AppDatabase>().voiceInputDao(),
+                                voiceInputUsageDao = koin.get<AppDatabase>().voiceInputUsageDao(),
+                                deleteVoiceInputUseCase = createDeleteVoiceInputUseCase(),
+                                settingDataStore = koin.get(),
+                                audioStorage = koin.get(),
+                                audioRecorder = koin.get(),
+                                shareTextSupported = koin.get<PlatformRequest>().isShareTextSupported,
+                            )
+                        }
+                        LaunchedEffect(viewModel, navigator) {
+                            viewModel.open(navigator)
+                        }
+                        LaunchedEffect(viewModel, providePlatformRequest) {
+                            viewModel.eventHandler.collect(
+                                object : VoiceInputViewModel.Event {
+                                    override fun providePlatformRequest(): PlatformRequest = providePlatformRequest()
+                                    override fun provideMicrophonePermissionRequest(): MicrophonePermissionRequest = getKoin().get()
+                                },
+                            )
+                        }
+
+                        return viewModel.uiStateFlow.collectAsState().value
+                    }
+
+                    private fun createDeleteVoiceInputUseCase(): DeleteVoiceInputUseCase {
+                        val koin = getKoin()
+                        return DeleteVoiceInputUseCase(
+                            voiceInputDao = koin.get<AppDatabase>().voiceInputDao(),
+                            audioStorage = koin.get(),
+                        )
                     }
 
                     private fun createInsertDataAndAddRequestUseCase(): AddRequestUseCase {

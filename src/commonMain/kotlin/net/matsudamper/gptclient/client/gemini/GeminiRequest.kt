@@ -19,12 +19,19 @@ data class GeminiRequest(
     data class Part(
         @SerialName("text") val text: String? = null,
         @SerialName("inlineData") val inlineData: InlineData? = null,
+        @SerialName("fileData") val fileData: FileData? = null,
     )
 
     @Serializable
     data class InlineData(
         @SerialName("mimeType") val mimeType: String,
         @SerialName("data") val data: String,
+    )
+
+    @Serializable
+    data class FileData(
+        @SerialName("mimeType") val mimeType: String,
+        @SerialName("fileUri") val fileUri: String,
     )
 
     @Serializable

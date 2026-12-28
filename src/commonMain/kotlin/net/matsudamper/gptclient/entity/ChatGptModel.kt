@@ -8,9 +8,13 @@ interface ChatGptModel {
     val displayName: String
     val apiModelName: String get() = modelKey
     val enableImage: Boolean
+    val enableAudio: Boolean
+        get() = false
     val supportedImageMimeTypes: List<String>
     val maxImageCount: Int
         get() = if (enableImage) DEFAULT_REMOTE_MAX_IMAGE_COUNT else 0
+    val supportsFollowUpImage: Boolean
+        get() = true
     val defaultToken: Int
     val requireTemperature: Double?
     val selectionKey: String
@@ -69,6 +73,8 @@ interface ChatGptModel {
             val requireBillingKey: Boolean
             val supportsSamplingParams: Boolean
                 get() = true
+            override val enableAudio: Boolean
+                get() = true
 
             @Serializable
             data object GeminiFlashLiteLatest : Gemini {
@@ -108,91 +114,96 @@ interface ChatGptModel {
             }
 
             @Serializable
-            data object GeminiProLatest : Gemini {
-                override val modelKey: String = "gemini-pro-latest"
-                override val displayName: String = "Gemini Pro★"
+            data object GeminiHelium : Gemini {
+                override val modelKey: String = "gemini-helium"
+                override val displayName: String = "Gemini Helium"
                 override val enableImage: Boolean = true
-                override val defaultToken = 5000
+                override val defaultToken = GEMINI_4_MAX_OUTPUT_TOKENS
+                override val requireTemperature = 1.0
+                override val thinkingLevel: String = "minimal"
+                override val requireBillingKey: Boolean = false
+                override val thinkingToggleEnabled: Boolean = true
+                override val supportsSamplingParams: Boolean = false
+
+                override fun withThinking(enabled: Boolean): ChatGptModel {
+                    return if (enabled) GeminiHeliumThinking else this
+                }
+            }
+
+            @Serializable
+            data object GeminiHeliumThinking : Gemini {
+                override val modelKey: String = "gemini-helium-thinking"
+                override val displayName: String = "Gemini Helium"
+                override val apiModelName: String = "gemini-helium"
+                override val enableImage: Boolean = true
+                override val defaultToken = GEMINI_4_MAX_OUTPUT_TOKENS
+                override val requireTemperature = 1.0
+                override val selectionKey: String = GeminiHelium.modelKey
+                override val thinkingLevel: String = "high"
+                override val requireBillingKey: Boolean = false
+                override val thinkingToggleEnabled: Boolean = true
+                override val thinkingEnabled: Boolean = true
+                override val supportsSamplingParams: Boolean = false
+
+                override fun withThinking(enabled: Boolean): ChatGptModel {
+                    return if (enabled) this else GeminiHelium
+                }
+            }
+
+            @Serializable
+            data object Gemini4Neon : Gemini {
+                override val modelKey: String = "gemini-4-neon"
+                override val displayName: String = "Gemini Neon★"
+                override val enableImage: Boolean = true
+                override val defaultToken = GEMINI_4_MAX_OUTPUT_TOKENS
                 override val requireTemperature = 1.0
                 override val thinkingLevel: String = "low"
                 override val requireBillingKey: Boolean = true
                 override val thinkingToggleEnabled: Boolean = true
+                override val supportsSamplingParams: Boolean = false
 
                 override fun withThinking(enabled: Boolean): ChatGptModel {
-                    return if (enabled) GeminiProLatestThinking else this
+                    return if (enabled) Gemini4NeonThinking else this
                 }
             }
 
             @Serializable
-            data object GeminiProLatestThinking : Gemini {
-                override val modelKey: String = "gemini-pro-latest-thinking"
-                override val displayName: String = "Gemini Pro★"
-                override val apiModelName: String = "gemini-pro-latest"
+            data object Gemini4NeonThinking : Gemini {
+                override val modelKey: String = "gemini-4-neon-thinking"
+                override val displayName: String = "Gemini Neon★"
+                override val apiModelName: String = "gemini-4-neon"
                 override val enableImage: Boolean = true
-                override val defaultToken = 5000
+                override val defaultToken = GEMINI_4_MAX_OUTPUT_TOKENS
                 override val requireTemperature = 1.0
-                override val selectionKey: String = GeminiProLatest.modelKey
+                override val selectionKey: String = Gemini4Neon.modelKey
                 override val thinkingLevel: String = "high"
                 override val requireBillingKey: Boolean = true
                 override val thinkingToggleEnabled: Boolean = true
                 override val thinkingEnabled: Boolean = true
-
-                override fun withThinking(enabled: Boolean): ChatGptModel {
-                    return if (enabled) this else GeminiProLatest
-                }
-            }
-
-            @Serializable
-            data object GeminiFlashLatest : Gemini {
-                override val modelKey: String = "gemini-flash-latest"
-                override val displayName: String = "Gemini Flash"
-                override val enableImage: Boolean = true
-                override val defaultToken = 5000
-                override val requireTemperature = 1.0
-                override val thinkingLevel: String? = null
-                override val requireBillingKey: Boolean = false
-                override val thinkingToggleEnabled: Boolean = true
                 override val supportsSamplingParams: Boolean = false
 
                 override fun withThinking(enabled: Boolean): ChatGptModel {
-                    return if (enabled) GeminiFlashLatestThinking else this
-                }
-            }
-
-            @Serializable
-            data object GeminiFlashLatestThinking : Gemini {
-                override val modelKey: String = "gemini-flash-latest-thinking"
-                override val displayName: String = "Gemini Flash"
-                override val apiModelName: String = "gemini-flash-latest"
-                override val enableImage: Boolean = true
-                override val defaultToken = 5000
-                override val requireTemperature = 1.0
-                override val selectionKey: String = GeminiFlashLatest.modelKey
-                override val thinkingLevel: String = "high"
-                override val requireBillingKey: Boolean = false
-                override val thinkingToggleEnabled: Boolean = true
-                override val thinkingEnabled: Boolean = true
-                override val supportsSamplingParams: Boolean = false
-
-                override fun withThinking(enabled: Boolean): ChatGptModel {
-                    return if (enabled) this else GeminiFlashLatest
+                    return if (enabled) this else Gemini4Neon
                 }
             }
 
             companion object {
+                // 思考トークンも上限に含まれるため、小さくすると本文が出る前に打ち切られる
+                private const val GEMINI_4_MAX_OUTPUT_TOKENS = 65536
+
                 val entries: List<Gemini> by lazy {
                     listOf(
                         GeminiFlashLiteLatest,
-                        GeminiProLatest,
-                        GeminiFlashLatest,
+                        GeminiHelium,
+                        Gemini4Neon,
                     )
                 }
 
                 val allEntries: List<Gemini> by lazy {
                     entries + listOf(
                         GeminiFlashLiteLatestThinking,
-                        GeminiProLatestThinking,
-                        GeminiFlashLatestThinking,
+                        GeminiHeliumThinking,
+                        Gemini4NeonThinking,
                     )
                 }
             }
@@ -211,6 +222,7 @@ interface ChatGptModel {
         override val enableImage: Boolean = false,
         override val supportedImageMimeTypes: List<String> = listOf(),
         override val maxImageCount: Int = 0,
+        override val supportsFollowUpImage: Boolean = true,
         override val defaultToken: Int = 1024,
         override val requireTemperature: Double? = null,
         val supportsThinking: Boolean = false,
@@ -252,6 +264,17 @@ interface ChatGptModel {
 
         fun findByModelKey(modelKey: String): ChatGptModel? {
             return allEntries.firstOrNull { it.modelKey == modelKey }
+                ?: findReplacementOfRemovedModel(modelKey)
+        }
+
+        private fun findReplacementOfRemovedModel(modelKey: String): ChatGptModel? {
+            return when (modelKey) {
+                "gemini-flash-latest" -> Remote.Gemini.GeminiHelium
+                "gemini-flash-latest-thinking" -> Remote.Gemini.GeminiHeliumThinking
+                "gemini-pro-latest" -> Remote.Gemini.Gemini4Neon
+                "gemini-pro-latest-thinking" -> Remote.Gemini.Gemini4NeonThinking
+                else -> null
+            }
         }
     }
 }

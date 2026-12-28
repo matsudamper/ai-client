@@ -236,6 +236,7 @@ internal class LiteRtAiClient(
                         ),
                     ),
                 ),
+                usage = null,
             ),
         )
     }
