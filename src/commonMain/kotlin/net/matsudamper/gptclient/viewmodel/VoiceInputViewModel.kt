@@ -686,7 +686,13 @@ class VoiceInputViewModel(
         val state = viewModelStateFlow.value
         val textBeforeCorrection = state.current?.textBeforeCorrection ?: return
         if (state.phase != Phase.Idle) return
-        val lock = state.current.lock.follow(textBeforeCorrection)
+        val lock = state.current.lock.let { lock ->
+            lock.copy(
+                unlockedText = lock.unlockedText
+                    .follow(textFieldState.text.toString())
+                    .followInsideReplacement(textBeforeCorrection),
+            )
+        }
         updateCurrent { it.copy(textBeforeCorrection = null, lock = lock) }
         setTextAndPlaceCursor(text = textBeforeCorrection, cursorIndex = lock.unlockedText.end)
         saveCurrentText()

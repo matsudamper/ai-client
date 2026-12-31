@@ -29,4 +29,15 @@ internal data class TextSpan(
         }
         return TextSpan(start = newStart, end = newEnd, text = editedText)
     }
+
+    /** 範囲の中だけが変わった [replacedText] に合わせる。範囲の外も変わっている場合は、変更箇所から推定する */
+    fun followInsideReplacement(replacedText: String): TextSpan {
+        val newEnd = replacedText.length - textAfter.length
+        val onlyInsideReplaced = start <= newEnd && replacedText.startsWith(textBefore) && replacedText.endsWith(textAfter)
+        return if (onlyInsideReplaced) {
+            TextSpan(start = start, end = newEnd, text = replacedText)
+        } else {
+            follow(replacedText)
+        }
+    }
 }
