@@ -104,26 +104,23 @@ internal class VoiceInputUiStateFactory(
     }
 
     private fun createTranscript(state: ViewModelState): VoiceInputUiState.Transcript {
+        val unlockedStartIndex = state.current?.lock?.unlockedText?.start ?: 0
         return when (state.phase) {
             Phase.Idle, Phase.Starting, Phase.Deleting -> {
                 VoiceInputUiState.Transcript.Editable(
                     textFieldState = textFieldState,
                     readOnly = state.phase != Phase.Idle,
-                    lockedRanges = state.current?.lock?.unlockedText?.let { unlockedText ->
-                        listOf(
-                            TextRange(start = 0, end = unlockedText.start),
-                            TextRange(start = unlockedText.end, end = unlockedText.text.length),
-                        )
-                    }.orEmpty(),
-                    highlightRange = state.lastInput?.addedText
+                    unlockedRange = state.current?.lock?.unlockedText
+                        ?.let { unlockedText -> TextRange(start = unlockedText.start, end = unlockedText.end) },
+                    lastInputRange = state.lastInput?.addedText
                         ?.takeIf { state.current?.textBeforeCorrection == null }
                         ?.let { addedText -> TextRange(start = addedText.start, end = addedText.end) },
                 )
             }
 
             Phase.Recording, Phase.Finalizing, Phase.Recognizing, Phase.Correcting -> VoiceInputUiState.Transcript.Recognizing(
-                lockedEndIndex = state.current?.lock?.unlockedText?.start ?: 0,
-                confirmedText = state.confirmedText,
+                lockedPrecedingText = state.confirmedText.take(unlockedStartIndex),
+                unlockedText = state.confirmedText.drop(unlockedStartIndex),
                 unconfirmedText = TranscriptJoiner.join(preceding = state.confirmedText, following = state.interimText)
                     .removePrefix(state.confirmedText),
                 lockedFollowingText = state.followingText,

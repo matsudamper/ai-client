@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.Clock
@@ -90,7 +91,6 @@ import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Share2
 import compose.icons.feathericons.Square
 import compose.icons.feathericons.Trash2
-import kotlin.math.ceil
 import net.matsudamper.gptclient.ui.component.ModelSelectorDialog
 import net.matsudamper.gptclient.ui.component.ModelSelectorUiState
 import net.matsudamper.gptclient.ui.component.SelectableListItem
@@ -145,23 +145,25 @@ data class VoiceInputUiState(
 
     sealed interface Transcript {
         /**
-         * @property lockedRanges 確定した文章として強調する範囲
-         * @property highlightRange 直前の入力として強調する範囲。null の場合は強調しない
+         * @property unlockedRange 修正と確定の対象として強調する範囲。null の場合は強調しない
+         * @property lastInputRange 取消の対象として強調する範囲。null の場合は強調しない
          */
         data class Editable(
             val textFieldState: TextFieldState,
             val readOnly: Boolean,
-            val lockedRanges: List<TextRange>,
-            val highlightRange: TextRange?,
+            val unlockedRange: TextRange?,
+            val lastInputRange: TextRange?,
         ) : Transcript
 
         /**
-         * @property lockedEndIndex 先頭からここまでを、確定した文章として強調する
+         * @property lockedPrecedingText 認識中の文章の前にある、確定した文章
+         * @property unlockedText 修正と確定の対象として強調する文章
+         * @property unconfirmedText 認識の途中で、内容が変わり得る文章
          * @property lockedFollowingText 認識中の文章の後ろに続く、確定した文章
          */
         data class Recognizing(
-            val lockedEndIndex: Int,
-            val confirmedText: String,
+            val lockedPrecedingText: String,
+            val unlockedText: String,
             val unconfirmedText: String,
             val lockedFollowingText: String,
         ) : Transcript
@@ -469,7 +471,7 @@ private fun TranscriptArea(
     modifier: Modifier = Modifier,
 ) {
     val contentModifier = Modifier.fillMaxSize().padding(TranscriptPadding)
-    val lockedTextStyle = SpanStyle(
+    val unlockedTextStyle = SpanStyle(
         color = MaterialTheme.colorScheme.onTertiaryContainer,
         background = MaterialTheme.colorScheme.tertiaryContainer,
     )
@@ -507,10 +509,13 @@ private fun TranscriptArea(
                         }
                     },
                     outputTransformation = {
-                        transcript.lockedRanges.forEach { range -> addStyleWithinText(lockedTextStyle, range) }
-                        val highlightRange = transcript.highlightRange
-                        if (highlightRange != null) {
-                            addStyleWithinText(lastInputTextStyle, highlightRange)
+                        val unlockedRange = transcript.unlockedRange
+                        if (unlockedRange != null) {
+                            addStyleWithinText(unlockedTextStyle, unlockedRange)
+                        }
+                        val lastInputRange = transcript.lastInputRange
+                        if (lastInputRange != null) {
+                            addStyleWithinText(lastInputTextStyle, lastInputRange)
                         }
                     },
                 )
@@ -520,7 +525,7 @@ private fun TranscriptArea(
                 val unconfirmedColor = MaterialTheme.colorScheme.onSurfaceVariant
                 val scrollState = rememberScrollState()
                 val verticalPadding = with(LocalDensity.current) { (TranscriptPadding * 2).roundToPx() }
-                val recognizedEndIndex = transcript.confirmedText.length + transcript.unconfirmedText.length
+                val recognizedEndIndex = transcript.run { lockedPrecedingText.length + unlockedText.length + unconfirmedText.length }
                 var recognizedTextBottom by remember { mutableIntStateOf(0) }
                 LaunchedEffect(recognizedTextBottom, scrollState.maxValue, scrollState.viewportSize) {
                     val target = recognizedTextBottom + verticalPadding - scrollState.viewportSize
@@ -534,16 +539,14 @@ private fun TranscriptArea(
                 ) {
                     Text(
                         text = buildAnnotatedString {
-                            withStyle(lockedTextStyle) {
-                                append(transcript.confirmedText.take(transcript.lockedEndIndex))
+                            append(transcript.lockedPrecedingText)
+                            withStyle(unlockedTextStyle) {
+                                append(transcript.unlockedText)
                             }
-                            append(transcript.confirmedText.drop(transcript.lockedEndIndex))
                             withStyle(SpanStyle(color = unconfirmedColor)) {
                                 append(transcript.unconfirmedText)
                             }
-                            withStyle(lockedTextStyle) {
-                                append(transcript.lockedFollowingText)
-                            }
+                            append(transcript.lockedFollowingText)
                         },
                         style = textStyle,
                         onTextLayout = { layout ->
@@ -855,8 +858,8 @@ internal fun VoiceInputScreenRecordingPreviewContent(isDark: Boolean) {
             modifier = Modifier.fillMaxSize(),
             uiState = createPreviewUiState(
                 transcript = VoiceInputUiState.Transcript.Recognizing(
-                    lockedEndIndex = 0,
-                    confirmedText = "明日の打ち合わせは10時からに変更になりました。",
+                    lockedPrecedingText = "",
+                    unlockedText = "明日の打ち合わせは10時からに変更になりました。",
                     unconfirmedText = "資料は今日中に共有して",
                     lockedFollowingText = "",
                 ),
@@ -876,8 +879,8 @@ internal fun VoiceInputScreenInsertingPreviewContent(isDark: Boolean) {
             modifier = Modifier.fillMaxSize(),
             uiState = createPreviewUiState(
                 transcript = VoiceInputUiState.Transcript.Recognizing(
-                    lockedEndIndex = "おはようございます。".length,
-                    confirmedText = "おはようございます。明日の打ち合わせは10時からに変更になりました。",
+                    lockedPrecedingText = "おはようございます。",
+                    unlockedText = "明日の打ち合わせは10時からに変更になりました。",
                     unconfirmedText = "場所は会議室で",
                     lockedFollowingText = "資料は今日中に共有してください。",
                 ),
@@ -895,7 +898,7 @@ internal fun AudioCompressionDialogPreviewContent(isDark: Boolean) {
     AppTheme(isDark = isDark) {
         AudioCompressionDialog(
             audioCompressions = createPreviewUiState(
-                transcript = VoiceInputUiState.Transcript.Recognizing(lockedEndIndex = 0, confirmedText = "", unconfirmedText = "", lockedFollowingText = ""),
+                transcript = VoiceInputUiState.Transcript.Recognizing(lockedPrecedingText = "", unlockedText = "", unconfirmedText = "", lockedFollowingText = ""),
                 status = null,
                 recordButton = VoiceInputUiState.RecordButton.Start(text = "リアルタイム", enabled = true),
                 idle = true,
@@ -914,8 +917,11 @@ internal fun VoiceInputScreenEditingPreviewContent(isDark: Boolean) {
                 transcript = VoiceInputUiState.Transcript.Editable(
                     textFieldState = TextFieldState("おはようございます。明日の打ち合わせは10時からに変更になりました。資料は今日中に共有してください。"),
                     readOnly = false,
-                    lockedRanges = listOf(TextRange(0, "おはようございます。".length)),
-                    highlightRange = TextRange(
+                    unlockedRange = TextRange(
+                        start = "おはようございます。".length,
+                        end = "おはようございます。明日の打ち合わせは10時からに変更になりました。資料は今日中に共有してください。".length,
+                    ),
+                    lastInputRange = TextRange(
                         start = "おはようございます。明日の打ち合わせは10時からに変更になりました。".length,
                         end = "おはようございます。明日の打ち合わせは10時からに変更になりました。資料は今日中に共有してください。".length,
                     ),
