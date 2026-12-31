@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -59,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -67,9 +69,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -86,6 +90,7 @@ import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Share2
 import compose.icons.feathericons.Square
 import compose.icons.feathericons.Trash2
+import kotlin.math.ceil
 import net.matsudamper.gptclient.ui.component.ModelSelectorDialog
 import net.matsudamper.gptclient.ui.component.ModelSelectorUiState
 import net.matsudamper.gptclient.ui.component.SelectableListItem
@@ -94,6 +99,7 @@ import net.matsudamper.gptclient.ui.component.UsageUiState
 import net.matsudamper.gptclient.ui.theme.AppTheme
 
 private val HorizontalPadding = 12.dp
+private val TranscriptPadding = 12.dp
 private val ControlsMaxWidth = 424.dp
 private val ControlButtonHeight = 56.dp
 private val RecordMenuSpacing = 4.dp
@@ -139,21 +145,25 @@ data class VoiceInputUiState(
 
     sealed interface Transcript {
         /**
-         * @property lockedEndIndex 先頭からここまでを、確定した文章として強調する
-         * @property highlightStartIndex ここから末尾までを、直前の入力として強調する。null の場合は強調しない
+         * @property lockedRanges 確定した文章として強調する範囲
+         * @property highlightRange 直前の入力として強調する範囲。null の場合は強調しない
          */
         data class Editable(
             val textFieldState: TextFieldState,
             val readOnly: Boolean,
-            val lockedEndIndex: Int,
-            val highlightStartIndex: Int?,
+            val lockedRanges: List<TextRange>,
+            val highlightRange: TextRange?,
         ) : Transcript
 
-        /** @property lockedEndIndex 先頭からここまでを、確定した文章として強調する */
+        /**
+         * @property lockedEndIndex 先頭からここまでを、確定した文章として強調する
+         * @property lockedFollowingText 認識中の文章の後ろに続く、確定した文章
+         */
         data class Recognizing(
             val lockedEndIndex: Int,
             val confirmedText: String,
             val unconfirmedText: String,
+            val lockedFollowingText: String,
         ) : Transcript
     }
 
@@ -458,7 +468,7 @@ private fun TranscriptArea(
     transcript: VoiceInputUiState.Transcript,
     modifier: Modifier = Modifier,
 ) {
-    val contentModifier = Modifier.fillMaxSize().padding(12.dp)
+    val contentModifier = Modifier.fillMaxSize().padding(TranscriptPadding)
     val lockedTextStyle = SpanStyle(
         color = MaterialTheme.colorScheme.onTertiaryContainer,
         background = MaterialTheme.colorScheme.tertiaryContainer,
@@ -497,13 +507,10 @@ private fun TranscriptArea(
                         }
                     },
                     outputTransformation = {
-                        val lockedEnd = transcript.lockedEndIndex.coerceAtMost(length)
-                        if (lockedEnd > 0) {
-                            addStyle(lockedTextStyle, 0, lockedEnd)
-                        }
-                        val start = transcript.highlightStartIndex
-                        if (start != null && start < length) {
-                            addStyle(lastInputTextStyle, start, length)
+                        transcript.lockedRanges.forEach { range -> addStyleWithinText(lockedTextStyle, range) }
+                        val highlightRange = transcript.highlightRange
+                        if (highlightRange != null) {
+                            addStyleWithinText(lastInputTextStyle, highlightRange)
                         }
                     },
                 )
@@ -512,14 +519,18 @@ private fun TranscriptArea(
             is VoiceInputUiState.Transcript.Recognizing -> {
                 val unconfirmedColor = MaterialTheme.colorScheme.onSurfaceVariant
                 val scrollState = rememberScrollState()
-                LaunchedEffect(scrollState.maxValue) {
-                    scrollState.animateScrollTo(scrollState.maxValue)
+                val verticalPadding = with(LocalDensity.current) { (TranscriptPadding * 2).roundToPx() }
+                val recognizedEndIndex = transcript.confirmedText.length + transcript.unconfirmedText.length
+                var recognizedTextBottom by remember { mutableIntStateOf(0) }
+                LaunchedEffect(recognizedTextBottom, scrollState.maxValue, scrollState.viewportSize) {
+                    val target = recognizedTextBottom + verticalPadding - scrollState.viewportSize
+                    scrollState.animateScrollTo(target.coerceIn(0, scrollState.maxValue))
                 }
                 SelectionContainer(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(scrollState)
-                        .padding(12.dp),
+                        .padding(TranscriptPadding),
                 ) {
                     Text(
                         text = buildAnnotatedString {
@@ -530,12 +541,26 @@ private fun TranscriptArea(
                             withStyle(SpanStyle(color = unconfirmedColor)) {
                                 append(transcript.unconfirmedText)
                             }
+                            withStyle(lockedTextStyle) {
+                                append(transcript.lockedFollowingText)
+                            }
                         },
                         style = textStyle,
+                        onTextLayout = { layout ->
+                            val line = layout.getLineForOffset(recognizedEndIndex.coerceAtMost(layout.layoutInput.text.length))
+                            recognizedTextBottom = ceil(layout.getLineBottom(line)).toInt()
+                        },
                     )
                 }
             }
         }
+    }
+}
+
+private fun TextFieldBuffer.addStyleWithinText(style: SpanStyle, range: TextRange) {
+    val end = range.end.coerceAtMost(length)
+    if (range.start < end) {
+        addStyle(style, range.start, end)
     }
 }
 
@@ -833,6 +858,28 @@ internal fun VoiceInputScreenRecordingPreviewContent(isDark: Boolean) {
                     lockedEndIndex = 0,
                     confirmedText = "明日の打ち合わせは10時からに変更になりました。",
                     unconfirmedText = "資料は今日中に共有して",
+                    lockedFollowingText = "",
+                ),
+                status = VoiceInputUiState.Status(text = "録音中 0:12", progressVisible = false, cancelButtonVisible = false),
+                recordButton = VoiceInputUiState.RecordButton.Stop(text = "停止", enabled = true),
+                idle = false,
+            ),
+            onClickMenu = {},
+        )
+    }
+}
+
+@Composable
+internal fun VoiceInputScreenInsertingPreviewContent(isDark: Boolean) {
+    AppTheme(isDark = isDark) {
+        VoiceInputScreen(
+            modifier = Modifier.fillMaxSize(),
+            uiState = createPreviewUiState(
+                transcript = VoiceInputUiState.Transcript.Recognizing(
+                    lockedEndIndex = "おはようございます。".length,
+                    confirmedText = "おはようございます。明日の打ち合わせは10時からに変更になりました。",
+                    unconfirmedText = "場所は会議室で",
+                    lockedFollowingText = "資料は今日中に共有してください。",
                 ),
                 status = VoiceInputUiState.Status(text = "録音中 0:12", progressVisible = false, cancelButtonVisible = false),
                 recordButton = VoiceInputUiState.RecordButton.Stop(text = "停止", enabled = true),
@@ -848,7 +895,7 @@ internal fun AudioCompressionDialogPreviewContent(isDark: Boolean) {
     AppTheme(isDark = isDark) {
         AudioCompressionDialog(
             audioCompressions = createPreviewUiState(
-                transcript = VoiceInputUiState.Transcript.Recognizing(lockedEndIndex = 0, confirmedText = "", unconfirmedText = ""),
+                transcript = VoiceInputUiState.Transcript.Recognizing(lockedEndIndex = 0, confirmedText = "", unconfirmedText = "", lockedFollowingText = ""),
                 status = null,
                 recordButton = VoiceInputUiState.RecordButton.Start(text = "リアルタイム", enabled = true),
                 idle = true,
@@ -867,8 +914,11 @@ internal fun VoiceInputScreenEditingPreviewContent(isDark: Boolean) {
                 transcript = VoiceInputUiState.Transcript.Editable(
                     textFieldState = TextFieldState("おはようございます。明日の打ち合わせは10時からに変更になりました。資料は今日中に共有してください。"),
                     readOnly = false,
-                    lockedEndIndex = "おはようございます。".length,
-                    highlightStartIndex = "おはようございます。明日の打ち合わせは10時からに変更になりました。".length,
+                    lockedRanges = listOf(TextRange(0, "おはようございます。".length)),
+                    highlightRange = TextRange(
+                        start = "おはようございます。明日の打ち合わせは10時からに変更になりました。".length,
+                        end = "おはようございます。明日の打ち合わせは10時からに変更になりました。資料は今日中に共有してください。".length,
+                    ),
                 ),
                 status = null,
                 recordButton = VoiceInputUiState.RecordButton.Start(text = "リアルタイム", enabled = true),

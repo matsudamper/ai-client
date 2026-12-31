@@ -27,6 +27,18 @@ private fun VoiceInputEditingDarkPreview() {
     VoiceInputScreenEditingPreviewContent(isDark = true)
 }
 
+@Preview(name = "Voice Input Inserting Light")
+@Composable
+private fun VoiceInputInsertingLightPreview() {
+    VoiceInputScreenInsertingPreviewContent(isDark = false)
+}
+
+@Preview(name = "Voice Input Inserting Dark")
+@Composable
+private fun VoiceInputInsertingDarkPreview() {
+    VoiceInputScreenInsertingPreviewContent(isDark = true)
+}
+
 @Preview(name = "Audio Compression Dialog")
 @Composable
 private fun AudioCompressionDialogPreview() {

@@ -3,6 +3,7 @@ package net.matsudamper.gptclient.viewmodel
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.time.Instant
@@ -321,13 +322,27 @@ class VoiceInputViewModel(
             ProcessingVoiceInputStore.set(record.id)
             record to (existing == null || deleted)
         }
-        val precedingText = textFieldState.text.toString()
-        saveSummaryIfAbsent(precedingText)
+        val textBeforeRecording = textFieldState.text.toString()
+        val insertionIndex = textFieldState.selection.max
+        val precedingText = textBeforeRecording.take(insertionIndex)
+        saveSummaryIfAbsent(textBeforeRecording)
         val startPcmByte = current.audioPcmByteCount
+        val lockBeforeRecording = current.lock.follow(textBeforeRecording)
+        // 途中に入れると文章と音声の順序が食い違い、文章修正で両者を対応付けられなくなる
+        val locksExistingText = insertionIndex != lockBeforeRecording.unlockedText.end
+        val lock = if (locksExistingText) {
+            VoiceInputLock(
+                pcmByteCount = startPcmByte,
+                unlockedText = TextSpan(start = insertionIndex, end = insertionIndex, text = textBeforeRecording),
+            )
+        } else {
+            lockBeforeRecording
+        }
         viewModelStateFlow.update {
             it.copy(
-                current = current,
+                current = current.copy(lock = lock),
                 confirmedText = precedingText,
+                followingText = textBeforeRecording.drop(insertionIndex),
                 interimText = "",
                 stopRequested = false,
                 recordingDurationMillis = 0,
@@ -352,9 +367,10 @@ class VoiceInputViewModel(
 
         if (requireCurrent().audioPcmByteCount == startPcmByte) {
             liveJob?.cancelAndJoin()
-            if (startsNewRecord && precedingText.isBlank()) {
+            if (startsNewRecord && textBeforeRecording.isBlank()) {
                 discardCurrentRecord(id = current.id, audioFileName = current.audioFileName)
             } else {
+                updateCurrent { it.copy(lock = lockBeforeRecording) }
                 finishProcessing()
             }
             return
@@ -376,13 +392,24 @@ class VoiceInputViewModel(
                 )
             }
         }
-        viewModelStateFlow.update {
-            it.copy(
+        viewModelStateFlow.update { state ->
+            val confirmedText = if (state.confirmedText == precedingText) {
+                precedingText
+            } else {
+                TranscriptJoiner.join(preceding = state.confirmedText, following = state.followingText)
+                    .removeSuffix(state.followingText)
+            }
+            val joinedState = state.withConfirmedText(confirmedText)
+            joinedState.copy(
                 lastInput = LastVoiceInput(
                     startPcmByte = startPcmByte,
-                    textStart = TextBoundary(index = precedingText.length, text = it.confirmedText),
+                    addedText = TextSpan(
+                        start = precedingText.length,
+                        end = confirmedText.length,
+                        text = joinedState.processingText,
+                    ),
                 ),
-                lockBeforeLast = null,
+                lockBeforeLast = lockBeforeRecording.takeIf { locksExistingText },
             )
         }
         // 録音前の状態へ戻すと、追加した内容が失われる
@@ -419,6 +446,7 @@ class VoiceInputViewModel(
                 summary = null,
                 textBeforeCorrection = null,
                 lockedTextLength = 0,
+                lockedTrailingTextLength = 0,
                 lockedPcmByteCount = 0,
                 createdAt = Instant.now(),
             ),
@@ -487,10 +515,7 @@ class VoiceInputViewModel(
 
                     is GeminiLiveTranscriber.Event.Final -> {
                         viewModelStateFlow.update { state ->
-                            state.copy(
-                                confirmedText = TranscriptJoiner.join(preceding = state.confirmedText, following = event.text),
-                                interimText = "",
-                            )
+                            state.withConfirmedText(TranscriptJoiner.join(preceding = state.confirmedText, following = event.text))
                         }
                         saveCurrentText()
                         saveSummaryIfAbsent(event.text)
@@ -502,10 +527,7 @@ class VoiceInputViewModel(
             throw e
         } catch (e: Exception) {
             viewModelStateFlow.update { state ->
-                state.copy(
-                    confirmedText = TranscriptJoiner.join(preceding = state.confirmedText, following = state.interimText),
-                    interimText = "",
-                )
+                state.withConfirmedText(TranscriptJoiner.join(preceding = state.confirmedText, following = state.interimText))
             }
             showError(prefix = "リアルタイム認識が止まりました。録音は続いていて、停止後に一括で認識します", throwable = e)
             return false
@@ -533,10 +555,8 @@ class VoiceInputViewModel(
             }
             currentCoroutineContext().ensureActive()
             viewModelStateFlow.update {
-                it.copy(
-                    confirmedText = TranscriptJoiner.join(preceding = precedingText, following = text),
-                    errorMessage = null,
-                )
+                it.withConfirmedText(TranscriptJoiner.join(preceding = precedingText, following = text))
+                    .copy(errorMessage = null)
             }
             saveSummaryIfAbsent(text)
         } catch (e: CancellationException) {
@@ -602,7 +622,7 @@ class VoiceInputViewModel(
             ProcessingVoiceInputStore.set(id)
         } else {
             closeCurrentRecord()
-            viewModelStateFlow.update { it.copy(confirmedText = "") }
+            viewModelStateFlow.update { it.copy(confirmedText = "", followingText = "") }
         }
         exists
     }
@@ -615,7 +635,7 @@ class VoiceInputViewModel(
     ) {
         try {
             val lock = current.lock.follow(originalText)
-            val targetText = lock.textEnd.textAfter
+            val targetText = lock.unlockedText.textInside
             val correctedText = audioStorage.useSegment(
                 fileName = current.audioFileName,
                 startPcmByte = lock.pcmByteCount,
@@ -631,8 +651,11 @@ class VoiceInputViewModel(
                 )
             }
             currentCoroutineContext().ensureActive()
-            val separator = targetText.takeWhile { it.isWhitespace() }
-            viewModelStateFlow.update { it.copy(confirmedText = lock.textEnd.textBefore + separator + correctedText) }
+            val leadingSeparator = targetText.takeWhile { it.isWhitespace() }
+            val trailingSeparator = targetText.takeLastWhile { it.isWhitespace() }
+            viewModelStateFlow.update {
+                it.withConfirmedText(lock.unlockedText.textBefore + leadingSeparator + correctedText + trailingSeparator)
+            }
             updateCurrent { it.copy(textBeforeCorrection = originalText) }
         } catch (e: CancellationException) {
             throw e
@@ -663,8 +686,9 @@ class VoiceInputViewModel(
         val state = viewModelStateFlow.value
         val textBeforeCorrection = state.current?.textBeforeCorrection ?: return
         if (state.phase != Phase.Idle) return
-        updateCurrent { it.copy(textBeforeCorrection = null) }
-        textFieldState.setTextAndPlaceCursorAtEnd(textBeforeCorrection)
+        val lock = state.current.lock.follow(textBeforeCorrection)
+        updateCurrent { it.copy(textBeforeCorrection = null, lock = lock) }
+        setTextAndPlaceCursor(text = textBeforeCorrection, cursorIndex = lock.unlockedText.end)
         saveCurrentText()
     }
 
@@ -680,7 +704,7 @@ class VoiceInputViewModel(
                     textBeforeCorrection = null,
                     lock = VoiceInputLock(
                         pcmByteCount = current.audioPcmByteCount,
-                        textEnd = TextBoundary(index = text.length, text = text),
+                        unlockedText = TextSpan(start = text.length, end = text.length, text = text),
                     ),
                 ),
                 lastInput = null,
@@ -706,8 +730,9 @@ class VoiceInputViewModel(
         val current = state.current ?: return
         val lastInput = state.lastInput?.follow(textFieldState.text.toString()) ?: return
         if (state.phase != Phase.Idle || current.textBeforeCorrection != null) return
-        val remainingText = lastInput.textStart.textBefore
-        if (lastInput.startPcmByte == 0L && remainingText.isBlank()) {
+        val precedingText = lastInput.addedText.textBefore
+        val followingText = lastInput.addedText.textAfter
+        if (lastInput.startPcmByte == 0L && precedingText.isBlank() && followingText.isBlank()) {
             state.records.firstOrNull { it.id == current.id }?.let { record -> deleteRecord(record) }
             return
         }
@@ -727,7 +752,7 @@ class VoiceInputViewModel(
                 return@launch
             }
             updateCurrent { it.copy(audioPcmByteCount = lastInput.startPcmByte) }
-            viewModelStateFlow.update { it.copy(confirmedText = remainingText) }
+            viewModelStateFlow.update { it.copy(followingText = followingText).withConfirmedText(precedingText) }
             finishProcessing()
         }
     }
@@ -747,6 +772,7 @@ class VoiceInputViewModel(
 
     private fun showRecord(record: VoiceInput) {
         val audioPcmByteCount = audioStorage.getPcmByteCount(record.audioFileName)
+        val unlockedTextStart = record.lockedTextLength.coerceIn(0, record.text.length)
         viewModelStateFlow.update {
             it.copy(
                 current = CurrentRecord(
@@ -757,7 +783,11 @@ class VoiceInputViewModel(
                     lock = VoiceInputLock(
                         // 音声はバックアップの対象外のため、復元した端末では記録より短いことがある
                         pcmByteCount = record.lockedPcmByteCount.coerceAtMost(audioPcmByteCount),
-                        textEnd = TextBoundary(index = record.lockedTextLength, text = record.text),
+                        unlockedText = TextSpan(
+                            start = unlockedTextStart,
+                            end = (record.text.length - record.lockedTrailingTextLength).coerceIn(unlockedTextStart, record.text.length),
+                            text = record.text,
+                        ),
                     ),
                 ),
                 lastInput = null,
@@ -817,20 +847,26 @@ class VoiceInputViewModel(
     }
 
     private fun beginProcessing(phase: Phase) {
-        viewModelStateFlow.update {
-            it.copy(
-                phase = phase,
-                confirmedText = textFieldState.text.toString(),
-                interimText = "",
-                errorMessage = null,
-            )
+        val text = textFieldState.text.toString()
+        viewModelStateFlow.update { state ->
+            val followingText = state.current?.lock?.follow(text)?.unlockedText?.textAfter.orEmpty()
+            state.copy(phase = phase, followingText = followingText, errorMessage = null)
+                .withConfirmedText(text.removeSuffix(followingText))
         }
     }
 
     private fun finishProcessing() {
-        textFieldState.setTextAndPlaceCursorAtEnd(viewModelStateFlow.value.confirmedText)
+        val state = viewModelStateFlow.value
+        setTextAndPlaceCursor(text = state.processingText, cursorIndex = state.confirmedText.length)
         viewModelStateFlow.update { it.copy(phase = Phase.Idle) }
         saveCurrentText()
+    }
+
+    private fun setTextAndPlaceCursor(text: String, cursorIndex: Int) {
+        textFieldState.edit {
+            replace(0, length, text)
+            selection = TextRange(cursorIndex)
+        }
     }
 
     private fun finishWithError(message: String) {
@@ -847,12 +883,14 @@ class VoiceInputViewModel(
         val state = viewModelStateFlow.value
         val current = state.current ?: return
         val text = getDisplayedText()
+        val unlockedText = current.lock.follow(text).unlockedText
         pendingSaves.trySend {
             voiceInputDao.updateText(
                 id = current.id.value,
                 text = text,
                 textBeforeCorrection = current.textBeforeCorrection,
-                lockedTextLength = current.lock.follow(text).textEnd.index,
+                lockedTextLength = unlockedText.start,
+                lockedTrailingTextLength = unlockedText.textAfter.length,
                 lockedPcmByteCount = current.lock.pcmByteCount,
             )
         }
@@ -876,7 +914,7 @@ class VoiceInputViewModel(
             Phase.Finalizing,
             Phase.Recognizing,
             Phase.Correcting,
-            -> state.confirmedText
+            -> state.processingText
         }
     }
 
@@ -923,6 +961,8 @@ class VoiceInputViewModel(
         val method: VoiceRecognitionMethod = VoiceRecognitionMethod.REALTIME,
         val current: CurrentRecord? = null,
         val confirmedText: String = "",
+        /** [confirmedText] の後ろに続く、確定済みの文章 */
+        val followingText: String = "",
         val interimText: String = "",
         val lastInput: LastVoiceInput? = null,
         val lockBeforeLast: VoiceInputLock? = null,
@@ -935,7 +975,25 @@ class VoiceInputViewModel(
         val billingKeySelectionKeys: Set<String> = setOf(),
         val records: List<VoiceInput> = listOf(),
         val usages: List<VoiceInputUsage> = listOf(),
-    )
+    ) {
+        val processingText: String get() = confirmedText + followingText
+
+        fun withConfirmedText(confirmedText: String): ViewModelState {
+            val updated = copy(confirmedText = confirmedText, interimText = "")
+            val lock = current?.lock ?: return updated
+            return updated.copy(
+                current = current.copy(
+                    lock = lock.copy(
+                        unlockedText = TextSpan(
+                            start = lock.unlockedText.start,
+                            end = confirmedText.length,
+                            text = updated.processingText,
+                        ),
+                    ),
+                ),
+            )
+        }
+    }
 
     private companion object {
         private const val CORRECTION_MODEL_PREFERENCE_KEY = "voice_input_correction"

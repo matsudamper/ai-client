@@ -24,7 +24,7 @@ import net.matsudamper.gptclient.room.entity.VoiceInputUsage
         VoiceInput::class,
         VoiceInputUsage::class,
     ],
-    version = 9,
+    version = 10,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun chatDao(): ChatDao
