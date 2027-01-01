@@ -106,6 +106,7 @@ dependencies {
     implementation(compose.ui)
     implementation(compose.runtime)
     implementation(libs.androidxComposeUiToolingPreview)
+    debugImplementation(compose.uiTooling)
 
     testImplementation(libs.paparazzi)
     testImplementation(libs.androidxTestCoreKtx)
