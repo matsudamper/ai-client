@@ -14,6 +14,7 @@
 
 ### 使い分け
 - UI 変更時の確認: Android CLI
+- ダイアログだけの Preview の確認: Paparazzi。Android CLI ではエラーにならず 1x1px の画像になるため
 - README に載せる画像の更新: Paparazzi。端末サイズをテスト側で固定していて、画像の大きさが揃うため
 
 ### Android CLI での撮影
@@ -27,7 +28,7 @@ android preview render :app-android --fqn=<list で得た完全修飾名>
 
 - `--fqn` は必須。複数撮るときは繰り返し指定する
 - 画像は一時ディレクトリに出力され、パスが標準出力に出る。コミットしない
-- `@Preview` の指定どおりに描画される。画面全体の Preview には `device` を指定する
+- `device` を指定していなければ、画面全体の Preview は 1080x2340px、部品は内容に合わせた大きさになる
 - 1 件でも描画に失敗すると終了コードが 1 になる。成功した分の画像は出力される
 
 ### Paparazzi での撮影
