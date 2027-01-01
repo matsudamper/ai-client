@@ -1,6 +1,9 @@
 package net.matsudamper.gptclient.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 
 @Preview(name = "Voice Input Recording Light")
@@ -30,5 +33,7 @@ private fun VoiceInputEditingDarkPreview() {
 @Preview(name = "Audio Compression Dialog")
 @Composable
 private fun AudioCompressionDialogPreview() {
-    AudioCompressionDialogPreviewContent(isDark = false)
+    Box(modifier = Modifier.fillMaxSize()) {
+        AudioCompressionDialogPreviewContent(isDark = false)
+    }
 }
