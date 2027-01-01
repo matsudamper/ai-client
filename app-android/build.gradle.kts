@@ -2,7 +2,6 @@ plugins {
     id("com.android.application")
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.jetbrainsCompose)
-    alias(libs.plugins.paparazzi)
 }
 
 android {
@@ -77,22 +76,6 @@ android {
     buildFeatures {
         compose = true
     }
-
-    testOptions {
-        val isPaparazziRequested =
-            gradle.startParameter.taskNames.any { taskName ->
-                taskName.contains("Paparazzi", ignoreCase = true)
-            }
-        unitTests.all { test ->
-            test.useJUnit {
-                if (isPaparazziRequested) {
-                    includeCategories("net.matsudamper.gptclient.app.PaparazziTestCategory")
-                } else {
-                    excludeCategories("net.matsudamper.gptclient.app.PaparazziTestCategory")
-                }
-            }
-        }
-    }
 }
 
 dependencies {
@@ -107,9 +90,4 @@ dependencies {
     implementation(compose.runtime)
     implementation(libs.androidxComposeUiToolingPreview)
     debugImplementation(compose.uiTooling)
-
-    testImplementation(libs.paparazzi)
-    testImplementation(libs.androidxTestCoreKtx)
-    testImplementation(libs.composablePreviewScannerAndroid)
-//    testImplementation(files(rootProject.file("ui/build/classes/kotlin/android/main")))
 }
