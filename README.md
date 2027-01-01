@@ -27,8 +27,10 @@ Kotlin Multiplatform で作られた AI クライアントです。Android と D
 
 ## スクリーンショット更新
 
-README の画像は Paparazzi が `@Preview` を自動収集して生成します。
+README の画像は Android CLI で `@Preview` を描画して生成します。
 
 ```sh
-./gradlew :app-android:recordPaparazziDebug
+android preview render :app-android \
+  --fqn=net.matsudamper.gptclient.ui.NewChatPreview_androidKt.HomePreview \
+  --output=README/home.png
 ```
