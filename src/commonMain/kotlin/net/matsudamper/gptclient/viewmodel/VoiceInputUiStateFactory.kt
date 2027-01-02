@@ -1,6 +1,7 @@
 package net.matsudamper.gptclient.viewmodel
 
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.ui.text.TextRange
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import net.matsudamper.gptclient.datastore.VoiceAudioCompression
@@ -28,10 +29,10 @@ internal class VoiceInputUiStateFactory(
     fun create(state: ViewModelState): VoiceInputUiState {
         val idle = state.phase == Phase.Idle
         val current = state.current
-        val hasUnlockedText = current != null && current.lock.textEnd.textAfter.isNotBlank()
+        val hasUnlockedText = current != null && current.lock.unlockedText.textInside.isNotBlank()
         val displayedTextBlank = when (state.phase) {
             Phase.Idle, Phase.Starting, Phase.Deleting -> state.editableTextBlank
-            Phase.Recording, Phase.Finalizing, Phase.Recognizing, Phase.Correcting -> state.confirmedText.isBlank()
+            Phase.Recording, Phase.Finalizing, Phase.Recognizing, Phase.Correcting -> state.processingText.isBlank()
         }
         return VoiceInputUiState(
             recognitionMethods = VoiceRecognitionMethod.entries.map { method ->
@@ -103,22 +104,26 @@ internal class VoiceInputUiStateFactory(
     }
 
     private fun createTranscript(state: ViewModelState): VoiceInputUiState.Transcript {
+        val unlockedStartIndex = state.current?.lock?.unlockedText?.start ?: 0
         return when (state.phase) {
             Phase.Idle, Phase.Starting, Phase.Deleting -> {
                 VoiceInputUiState.Transcript.Editable(
                     textFieldState = textFieldState,
                     readOnly = state.phase != Phase.Idle,
-                    lockedEndIndex = state.current?.lock?.textEnd?.index ?: 0,
-                    highlightStartIndex = state.lastInput?.textStart?.index
-                        .takeIf { state.current?.textBeforeCorrection == null },
+                    unlockedRange = state.current?.lock?.unlockedText
+                        ?.let { unlockedText -> TextRange(start = unlockedText.start, end = unlockedText.end) },
+                    lastInputRange = state.lastInput?.addedText
+                        ?.takeIf { state.current?.textBeforeCorrection == null }
+                        ?.let { addedText -> TextRange(start = addedText.start, end = addedText.end) },
                 )
             }
 
             Phase.Recording, Phase.Finalizing, Phase.Recognizing, Phase.Correcting -> VoiceInputUiState.Transcript.Recognizing(
-                lockedEndIndex = state.current?.lock?.textEnd?.index ?: 0,
-                confirmedText = state.confirmedText,
+                lockedPrecedingText = state.confirmedText.take(unlockedStartIndex),
+                unlockedText = state.confirmedText.drop(unlockedStartIndex),
                 unconfirmedText = TranscriptJoiner.join(preceding = state.confirmedText, following = state.interimText)
                     .removePrefix(state.confirmedText),
+                lockedFollowingText = state.followingText,
             )
         }
     }

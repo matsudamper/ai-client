@@ -18,6 +18,8 @@ data class VoiceInput(
     @ColumnInfo("text_before_correction") val textBeforeCorrection: String?,
     /** 先頭からこの長さまでの文章は確定済みで、文章修正の対象にしない */
     @ColumnInfo("locked_text_length", defaultValue = "0") val lockedTextLength: Int,
+    /** 末尾からこの長さまでの文章は確定済みで、文章修正の対象にしない */
+    @ColumnInfo("locked_trailing_text_length", defaultValue = "0") val lockedTrailingTextLength: Int,
     /** 先頭からこの長さまでの音声は確定済みで、文章修正に使わない */
     @ColumnInfo("locked_pcm_byte_count", defaultValue = "0") val lockedPcmByteCount: Long,
     @ColumnInfo("created_at") val createdAt: Instant,

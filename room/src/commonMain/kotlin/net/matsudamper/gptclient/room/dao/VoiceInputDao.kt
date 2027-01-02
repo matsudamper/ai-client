@@ -24,6 +24,7 @@ interface VoiceInputDao {
         SET text = :text,
             text_before_correction = :textBeforeCorrection,
             locked_text_length = :lockedTextLength,
+            locked_trailing_text_length = :lockedTrailingTextLength,
             locked_pcm_byte_count = :lockedPcmByteCount
         WHERE id = :id
         """,
@@ -33,6 +34,7 @@ interface VoiceInputDao {
         text: String,
         textBeforeCorrection: String?,
         lockedTextLength: Int,
+        lockedTrailingTextLength: Int,
         lockedPcmByteCount: Long,
     )
 
