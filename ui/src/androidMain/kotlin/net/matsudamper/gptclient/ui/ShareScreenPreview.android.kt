@@ -12,21 +12,32 @@ import coil3.compose.AsyncImagePreviewHandler
 import coil3.compose.LocalAsyncImagePreviewHandler
 import net.matsudamper.gptclient.ui.theme.AppTheme
 
+private const val PREVIEW_TEXT = "イベントのお知らせ\nhttps://example.com/event"
+
 @Preview(name = "Share")
 @Composable
 private fun ShareScreenPreview() {
-    ShareScreenPreviewContent(isDark = false)
+    ShareScreenPreviewContent(isDark = false, text = PREVIEW_TEXT)
+}
+
+@Preview(name = "Share single item")
+@Composable
+private fun ShareScreenSingleItemPreview() {
+    ShareScreenPreviewContent(isDark = false, text = null)
 }
 
 @Preview(name = "Share dark")
 @Composable
 private fun ShareScreenDarkPreview() {
-    ShareScreenPreviewContent(isDark = true)
+    ShareScreenPreviewContent(isDark = true, text = PREVIEW_TEXT)
 }
 
 @OptIn(ExperimentalCoilApi::class)
 @Composable
-private fun ShareScreenPreviewContent(isDark: Boolean) {
+private fun ShareScreenPreviewContent(
+    isDark: Boolean,
+    text: String?,
+) {
     val checkListener = object : ShareUiState.CheckListener {
         override fun onCheckedChange(checked: Boolean) = Unit
     }
@@ -47,14 +58,18 @@ private fun ShareScreenPreviewContent(isDark: Boolean) {
                             ShareUiState.Image(
                                 imageUri = "preview",
                                 checked = true,
+                                checkboxEnabled = text != null,
                                 listener = checkListener,
                             ),
                         ),
-                        text = ShareUiState.Text(
-                            text = "イベントのお知らせ\nhttps://example.com/event",
-                            checked = false,
-                            listener = checkListener,
-                        ),
+                        text = text?.let {
+                            ShareUiState.Text(
+                                text = it,
+                                checked = false,
+                                checkboxEnabled = true,
+                                listener = checkListener,
+                            )
+                        },
                     ),
                     proceedButtonEnabled = true,
                     listener = object : ShareUiState.Listener {

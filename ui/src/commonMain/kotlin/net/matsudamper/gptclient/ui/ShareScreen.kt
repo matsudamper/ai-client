@@ -80,12 +80,14 @@ data class ShareUiState(
     data class Image(
         val imageUri: String,
         val checked: Boolean,
+        val checkboxEnabled: Boolean,
         val listener: CheckListener,
     )
 
     data class Text(
         val text: String,
         val checked: Boolean,
+        val checkboxEnabled: Boolean,
         val listener: CheckListener,
     )
 
@@ -184,6 +186,7 @@ private fun LoadedContent(
             items(content.images) { image ->
                 CheckableRow(
                     checked = image.checked,
+                    enabled = image.checkboxEnabled,
                     onCheckedChange = { image.listener.onCheckedChange(it) },
                 ) {
                     AsyncImage(
@@ -202,6 +205,7 @@ private fun LoadedContent(
                 item {
                     CheckableRow(
                         checked = text.checked,
+                        enabled = text.checkboxEnabled,
                         onCheckedChange = { text.listener.onCheckedChange(it) },
                     ) {
                         Text(
@@ -224,6 +228,7 @@ private fun LoadedContent(
 @Composable
 private fun CheckableRow(
     checked: Boolean,
+    enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -231,6 +236,7 @@ private fun CheckableRow(
         modifier = Modifier.fillMaxWidth()
             .toggleable(
                 value = checked,
+                enabled = enabled,
                 role = Role.Checkbox,
                 onValueChange = onCheckedChange,
             )
@@ -241,6 +247,7 @@ private fun CheckableRow(
         Checkbox(
             checked = checked,
             onCheckedChange = null,
+            enabled = enabled,
         )
         content()
     }

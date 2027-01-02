@@ -143,6 +143,7 @@ class ShareViewModel(
                 ShareUiState.Image(
                     imageUri = imageUri,
                     checked = imageUri in viewModelState.selectedImageUris,
+                    checkboxEnabled = viewModelState.hasMultipleItems,
                     listener = object : ShareUiState.CheckListener {
                         override fun onCheckedChange(checked: Boolean) {
                             updateState {
@@ -162,6 +163,7 @@ class ShareViewModel(
                 ShareUiState.Text(
                     text = text,
                     checked = viewModelState.textSelected,
+                    checkboxEnabled = viewModelState.hasMultipleItems,
                     listener = object : ShareUiState.CheckListener {
                         override fun onCheckedChange(checked: Boolean) {
                             updateState { it.copy(textSelected = checked) }
@@ -220,8 +222,10 @@ class ShareViewModel(
         val selectedImageUris: Set<String>,
         val proceeding: Boolean,
     ) {
-        /** 片方しか共有されていないときは選ぶ余地が無いため、保存した選択を使わず、上書きもしない */
+        /** 片方しか共有されていないときは、画像とテキストのどちらを送るかの選択にならないため、保存した選択を使わず、上書きもしない */
         val hasBothKinds: Boolean = text != null && imageUris.isNotEmpty()
+
+        val hasMultipleItems: Boolean = imageUris.size + listOfNotNull(text).size > 1
 
         val hasSelection: Boolean = textSelected || selectedImageUris.isNotEmpty()
 
