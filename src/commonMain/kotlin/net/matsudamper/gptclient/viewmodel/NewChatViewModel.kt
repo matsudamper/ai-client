@@ -19,6 +19,7 @@ import net.matsudamper.gptclient.entity.ChatGptModel
 import net.matsudamper.gptclient.entity.Emoji
 import net.matsudamper.gptclient.entity.ImageAttachmentValidation
 import net.matsudamper.gptclient.entity.Money
+import net.matsudamper.gptclient.entity.NORMAL_CHAT_KEY
 import net.matsudamper.gptclient.entity.VoiceInput
 import net.matsudamper.gptclient.entity.errorMessage
 import net.matsudamper.gptclient.entity.getProjectTitle
@@ -44,6 +45,7 @@ class NewChatViewModel(
     private val appNavigator: AppNavigator,
     private val settingDataStore: SettingDataStore,
     private val localModelRepository: LocalModelRepository,
+    private val sharedDraftStore: SharedDraftStore,
 ) : ViewModel() {
     private val eventSender = EventSender<Event>()
     val eventHandler = eventSender.asHandler()
@@ -96,7 +98,9 @@ class NewChatViewModel(
     public val uiState: StateFlow<NewChatUiState> = MutableStateFlow(
         NewChatUiState(
             projects = builtinProjects,
-            selectedMedia = listOf(), visibleMediaLoading = false,
+            selectedMedia = listOf(),
+            pendingInputText = null,
+            visibleMediaLoading = false,
             modelState = createModelState(ChatGptModel.Remote.Gpt.Gpt5Nano), projectNameDialog = null,
             isLoading = false, enableSend = false, imageAttachmentBlocked = false,
             listener = object : NewChatUiState.Listener {
@@ -134,6 +138,9 @@ class NewChatViewModel(
                         viewModelStateFlow.update { it.copy(isLoading = false) }
                     }
                     return true
+                }
+                override fun onPendingInputTextApplied() {
+                    viewModelStateFlow.update { it.copy(pendingInputText = null) }
                 }
                 override fun onClickSelectMedia() {
                     viewModelScope.launch {
@@ -174,6 +181,22 @@ class NewChatViewModel(
             },
         ),
     ).also { uiState ->
+        viewModelScope.launch {
+            sharedDraftStore.collect(destinationKey = NORMAL_CHAT_KEY) { draft ->
+                viewModelStateFlow.update { state ->
+                    state.copy(
+                        pendingInputText = draft.text,
+                        mediaList = draft.imageUris.map { imageUri ->
+                            ChatFooterImage(
+                                imageUri = imageUri,
+                                rect = null,
+                                listener = ChatFooterImageListener(imageUri),
+                            )
+                        },
+                    )
+                }
+            }
+        }
         viewModelScope.launch { appDatabase.projectDao().getAll().collectLatest { projects -> viewModelStateFlow.update { it.copy(projects = projects) } } }
         viewModelScope.launch { settingDataStore.getActiveLocalModelKeysFlow().collectLatest { activeKeys -> viewModelStateFlow.update { it.copy(activeLocalModelKeys = activeKeys) } } }
         viewModelScope.launch {
@@ -197,6 +220,7 @@ class NewChatViewModel(
                 uiState.update {
                     it.copy(
                         selectedMedia = viewModelState.mediaList,
+                        pendingInputText = viewModelState.pendingInputText,
                         visibleMediaLoading = viewModelState.mediaLoading,
                         modelState = createModelState(viewModelState.selectedModel),
                         projectNameDialog = viewModelState.projectNameDialog,
@@ -260,6 +284,7 @@ class NewChatViewModel(
     private data class ViewModelState(
         val mediaList: List<ChatFooterImage> = listOf(),
         val mediaLoading: Boolean = false,
+        val pendingInputText: String? = null,
         val selectedModel: ChatGptModel = ChatGptModel.Remote.Gpt.Gpt5Nano,
         val projectNameDialog: NewChatUiState.ProjectNameDialog? = null,
         val projects: List<Project>? = null,

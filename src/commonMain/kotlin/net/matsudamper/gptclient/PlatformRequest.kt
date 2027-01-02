@@ -18,6 +18,13 @@ interface PlatformRequest {
     fun shareText(text: String)
 
     /**
+     * 他のアプリから共有された画像を、アプリ内に複製した参照文字列を返します。画像として読み込めない場合は null
+     *
+     * 共有元のアプリが同じ参照文字列を別の画像に使い回したり、読み取り権限が失われたりしても影響を受けないようにします。
+     */
+    suspend fun importSharedImage(uri: String): String?
+
+    /**
      * 画像を必要に応じて切り抜き、指定フォーマットで保存した参照文字列を返します。
      *
      * @param uri 変換対象画像のプラットフォーム依存参照文字列

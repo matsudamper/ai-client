@@ -53,6 +53,7 @@ class ProjectViewModel(
     private val appNavigator: AppNavigator,
     private val settingDataStore: SettingDataStore,
     private val localModelRepository: LocalModelRepository,
+    private val sharedDraftStore: SharedDraftStore,
 ) : ViewModel() {
     private val eventSender = EventSender<Event>()
     val eventHandler = eventSender.asHandler()
@@ -166,6 +167,10 @@ class ProjectViewModel(
             }
         }
 
+        override fun onPendingInputTextApplied() {
+            viewModelStateFlow.update { it.copy(pendingInputText = null) }
+        }
+
         override fun send(text: String): Boolean {
             val currentState = viewModelStateFlow.value
             if (currentState.systemInfo == null) {
@@ -251,6 +256,7 @@ class ProjectViewModel(
             chatRoomsState = ProjectUiState.ChatRoomsState.Loading,
             visibleMediaLoading = false,
             selectedMedia = listOf(),
+            pendingInputText = null,
             systemMessage = ProjectUiState.SystemMessage(
                 text = "",
                 editable = false,
@@ -270,6 +276,22 @@ class ProjectViewModel(
                 key = usageKey,
                 usedAt = System.currentTimeMillis(),
             )
+        }
+        viewModelScope.launch {
+            sharedDraftStore.collect(destinationKey = usageKey) { draft ->
+                viewModelStateFlow.update { state ->
+                    state.copy(
+                        pendingInputText = draft.text,
+                        uriList = draft.imageUris.map { imageUri ->
+                            ChatFooterImage(
+                                imageUri = imageUri,
+                                rect = null,
+                                listener = ChatFooterImageListener(imageUri),
+                            )
+                        },
+                    )
+                }
+            }
         }
         viewModelScope.launch {
             val preference = settingDataStore.getProjectModelPreference(usageKey) ?: return@launch
@@ -359,6 +381,7 @@ class ProjectViewModel(
                             listener = systemMessageListener,
                         ),
                         selectedMedia = viewModelState.uriList,
+                        pendingInputText = viewModelState.pendingInputText,
                         visibleMediaLoading = viewModelState.mediaLoading,
                         enableSend = !viewModelState.mediaLoading &&
                             selectedModel != null,
@@ -611,6 +634,7 @@ class ProjectViewModel(
     private data class ViewModelState(
         val uriList: List<ChatFooterImage> = listOf(),
         val mediaLoading: Boolean = false,
+        val pendingInputText: String? = null,
         val chatRooms: List<ChatRoomWithSummary>? = null,
         val systemInfo: SystemInfoType? = null,
         val overwriteModel: ChatGptModel? = null,

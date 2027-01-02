@@ -34,6 +34,7 @@ private fun ProjectScreenPreviewContent(
                 projectName = projectName,
                 menuButtonVisible = menuButtonVisible,
                 selectedMedia = listOf(),
+                pendingInputText = null,
                 systemMessage = ProjectUiState.SystemMessage(
                     text = "命令のテキスト",
                     editable = false,
@@ -59,6 +60,7 @@ private fun ProjectScreenPreviewContent(
                 ),
                 listener = object : ProjectUiState.Listener {
                     override fun send(text: String): Boolean = false
+                    override fun onPendingInputTextApplied() = Unit
                     override fun selectMedia() = Unit
                     override fun recordVoice() = Unit
                     override fun changeName(text: String) = Unit

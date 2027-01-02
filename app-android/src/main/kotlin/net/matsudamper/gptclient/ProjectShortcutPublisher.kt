@@ -27,6 +27,9 @@ const val EXTRA_SHORTCUT_BUILTIN_PROJECT_ID = "shortcutBuiltinProjectId"
 const val EXTRA_SHORTCUT_PROJECT_ID = "shortcutProjectId"
 const val EXTRA_SHORTCUT_PROJECT_TITLE = "shortcutProjectTitle"
 
+/** res/xml/shortcuts.xml の share-target の category と一致させる */
+private const val SHARE_TARGET_CATEGORY = "net.matsudamper.gptclient.category.SHARE_TARGET"
+
 class ProjectShortcutPublisher(
     private val context: Context,
     private val appDatabase: AppDatabase,
@@ -67,14 +70,12 @@ class ProjectShortcutPublisher(
         val projectEntries = projects.map { project ->
             Entry(
                 key = projectUsageKey(project.id),
-                label = project.name,
+                // 空のラベルは ShortcutInfoCompat の作成時に例外になる
+                label = project.name.ifBlank { "(名称未設定)" },
                 target = Entry.Target.UserProject(project),
             )
         }
-        val maxCount = minOf(
-            MAX_SHORTCUT_COUNT,
-            ShortcutManagerCompat.getMaxShortcutCountPerActivity(context),
-        )
+        val maxCount = ShortcutManagerCompat.getMaxShortcutCountPerActivity(context)
         return builtinEntries.plus(projectEntries)
             .sortedByDescending { lastUsedAt[it.key] ?: 0L }
             .take(maxCount)
@@ -101,9 +102,22 @@ class ProjectShortcutPublisher(
                 .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_app_icon))
                 .setRank(index)
                 .setIntent(intent)
+                .setCategories(entry.target.shortcutCategories())
                 .build()
         }
         ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
+    }
+
+    private fun Entry.Target.shortcutCategories(): Set<String> = when (this) {
+        is Entry.Target.Builtin -> {
+            if (builtinProjectId == BuiltinProjectId.VoiceInput) {
+                setOf()
+            } else {
+                setOf(SHARE_TARGET_CATEGORY)
+            }
+        }
+
+        is Entry.Target.UserProject -> setOf(SHARE_TARGET_CATEGORY)
     }
 
     private data class Entry(
@@ -115,9 +129,5 @@ class ProjectShortcutPublisher(
             data class Builtin(val builtinProjectId: BuiltinProjectId) : Target
             data class UserProject(val project: Project) : Target
         }
-    }
-
-    companion object {
-        private const val MAX_SHORTCUT_COUNT = 4
     }
 }

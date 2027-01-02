@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
@@ -74,6 +75,8 @@ data class ProjectUiState(
     val projectName: String,
     val menuButtonVisible: Boolean,
     val selectedMedia: List<ChatFooterImage>,
+    /** null でない間に、入力欄の文章をこの文章で置き換える */
+    val pendingInputText: String?,
     val systemMessage: SystemMessage,
     val visibleMediaLoading: Boolean,
     val enableSend: Boolean,
@@ -114,6 +117,7 @@ data class ProjectUiState(
     @Immutable
     interface Listener {
         fun send(text: String): Boolean
+        fun onPendingInputTextApplied()
         fun selectMedia()
         fun recordVoice()
         fun changeName(text: String)
@@ -358,6 +362,13 @@ fun ProjectScreen(
                 }
             }
             val state = rememberTextFieldState()
+            LaunchedEffect(uiState.pendingInputText) {
+                val pendingInputText = uiState.pendingInputText
+                if (pendingInputText != null) {
+                    state.setTextAndPlaceCursorAtEnd(pendingInputText)
+                    uiState.listener.onPendingInputTextApplied()
+                }
+            }
             Column(
                 modifier = Modifier.fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surfaceContainer)

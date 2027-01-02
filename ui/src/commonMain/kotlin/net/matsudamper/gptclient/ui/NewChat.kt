@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
@@ -39,6 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +79,8 @@ sealed interface NewChatTestTag {
 public data class NewChatUiState(
     val projects: List<Project>,
     val selectedMedia: List<ChatFooterImage>,
+    /** null でない間に、入力欄の文章をこの文章で置き換える */
+    val pendingInputText: String?,
     val visibleMediaLoading: Boolean,
     val enableSend: Boolean,
     val imageAttachmentBlocked: Boolean,
@@ -116,6 +120,7 @@ public data class NewChatUiState(
     @Immutable
     interface Listener {
         fun send(text: String): Boolean
+        fun onPendingInputTextApplied()
         fun onClickSelectMedia()
         fun onClickVoice()
         fun addProject()
@@ -304,6 +309,13 @@ public fun NewChat(
                     }
                 }
                 val state = rememberTextFieldState()
+                LaunchedEffect(uiState.pendingInputText) {
+                    val pendingInputText = uiState.pendingInputText
+                    if (pendingInputText != null) {
+                        state.setTextAndPlaceCursorAtEnd(pendingInputText)
+                        uiState.listener.onPendingInputTextApplied()
+                    }
+                }
                 Column(
                     modifier = Modifier.fillMaxWidth()
                         .background(MaterialTheme.colorScheme.surfaceContainer)
@@ -386,6 +398,7 @@ internal fun NewChatPreviewContent(isDark: Boolean) {
                         ),
                     ),
                     selectedMedia = emptyList(),
+                    pendingInputText = null,
                     visibleMediaLoading = false,
                     enableSend = false,
                     imageAttachmentBlocked = false,
@@ -412,6 +425,7 @@ internal fun NewChatPreviewContent(isDark: Boolean) {
                     isLoading = false,
                     listener = object : NewChatUiState.Listener {
                         override fun send(text: String): Boolean = false
+                        override fun onPendingInputTextApplied() = Unit
                         override fun onClickSelectMedia() = Unit
                         override fun onClickVoice() = Unit
                         override fun addProject() = Unit

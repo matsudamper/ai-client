@@ -71,6 +71,12 @@ class SettingDataStore(
 
     suspend fun getProjectModelPreference(key: String): ProjectModelPreference? = store.data.first().projectModelPreferences[key]
 
+    suspend fun setShareSelection(key: String, selection: ShareSelection) {
+        store.updateData { it.copy(shareSelections = it.shareSelections + (key to selection)) }
+    }
+
+    suspend fun getShareSelections(): Map<String, ShareSelection> = store.data.first().shareSelections
+
     suspend fun setVoiceRecognitionMethod(method: VoiceRecognitionMethod) {
         store.updateData { it.copy(voiceRecognitionMethod = method) }
     }

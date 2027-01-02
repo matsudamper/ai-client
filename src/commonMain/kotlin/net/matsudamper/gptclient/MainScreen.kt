@@ -70,6 +70,7 @@ import net.matsudamper.gptclient.ui.NewChat
 import net.matsudamper.gptclient.ui.ProjectScreen
 import net.matsudamper.gptclient.ui.SCRIM_ALPHA
 import net.matsudamper.gptclient.ui.SettingsScreen
+import net.matsudamper.gptclient.ui.ShareScreen
 import net.matsudamper.gptclient.ui.VoiceInputScreen
 import net.matsudamper.gptclient.ui.util.formatRelativeTime
 
@@ -293,6 +294,14 @@ private fun Navigation(
                         modifier = Modifier.fillMaxSize(),
                         uiState = uiState,
                         onClickMenu = { onClickMenu() },
+                    )
+                }
+                // 既定の contentKey は key 全体の文字列で、共有された長い文章が画面の状態の保存に含まれてしまう
+                is Navigator.Share -> NavEntry(key = key, contentKey = "share:${key.requestId}") {
+                    val uiState = uiStateProvider.provideShareUiState(navigator = key)
+                    ShareScreen(
+                        modifier = Modifier.fillMaxSize(),
+                        uiState = uiState,
                     )
                 }
                 is Navigator.Project -> NavEntry(key) {

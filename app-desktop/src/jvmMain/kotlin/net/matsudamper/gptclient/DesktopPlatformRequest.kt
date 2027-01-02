@@ -64,6 +64,8 @@ class DesktopPlatformRequest : PlatformRequest {
 
     override fun shareText(text: String) = Unit
 
+    override suspend fun importSharedImage(uri: String): String? = null
+
     override suspend fun prepareImage(
         uri: String,
         cropRect: PlatformRequest.CropRect?,

@@ -3,6 +3,7 @@ package net.matsudamper.gptclient
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -75,6 +76,7 @@ class MainActivity : ComponentActivity() {
     private fun createLaunchNavigationRequest(intent: Intent): LaunchNavigationRequest {
         val navigator = when {
             intent.getBooleanExtra(EXTRA_OPEN_LOCAL_MODEL_SETTINGS, false) -> Navigator.Settings
+            intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE -> getShareNavigatorFromIntent(intent)
             else -> getProjectNavigatorFromIntent(intent)
                 ?: getChatRoomIdFromIntent(intent)?.let { chatRoomId ->
                     Navigator.Chat(
@@ -85,6 +87,20 @@ class MainActivity : ComponentActivity() {
         return LaunchNavigationRequest(
             id = System.nanoTime(),
             navigator = navigator,
+        )
+    }
+
+    private fun getShareNavigatorFromIntent(intent: Intent): Navigator.Share {
+        val imageUris = if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+        } else {
+            listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
+        }
+        return Navigator.Share(
+            requestId = System.nanoTime(),
+            text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() },
+            imageUris = imageUris.map { uri -> uri.toString() },
+            destinationKey = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID),
         )
     }
 
