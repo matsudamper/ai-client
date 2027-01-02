@@ -53,6 +53,7 @@ class ProjectViewModel(
     private val appNavigator: AppNavigator,
     private val settingDataStore: SettingDataStore,
     private val localModelRepository: LocalModelRepository,
+    private val sharedDraftStore: SharedDraftStore,
 ) : ViewModel() {
     private val eventSender = EventSender<Event>()
     val eventHandler = eventSender.asHandler()
@@ -166,9 +167,13 @@ class ProjectViewModel(
             }
         }
 
+        override fun onPendingInputTextApplied() {
+            viewModelStateFlow.update { it.copy(pendingInputText = null) }
+        }
+
         override fun send(text: String): Boolean {
             val currentState = viewModelStateFlow.value
-            if (currentState.systemInfo == null) {
+            if (currentState.systemInfo == null || currentState.isLoading) {
                 return false
             }
             val selectedModel = resolveSelectedModel(currentState) ?: return false
@@ -205,26 +210,32 @@ class ProjectViewModel(
             )
             viewModelScope.launch {
                 val imageFormat = selectedModel.preferredImageFormat ?: ImageFormat.Jpeg
+                // 変換を画面側で実行すると、画面の再生成で中断されたまま戻らず、送信できない状態が続く
+                val platformRequest = withPlatformRequest { this }
+                val preparedImageUris = currentState.uriList.mapNotNull { image ->
+                    platformRequest.prepareImage(
+                        uri = image.imageUri,
+                        cropRect = image.rect?.let { rect ->
+                            PlatformRequest.CropRect(
+                                left = rect.left,
+                                top = rect.top,
+                                right = rect.right,
+                                bottom = rect.bottom,
+                            )
+                        },
+                        imageFormat = imageFormat,
+                    )
+                }
+                if (text.isBlank() && currentState.uriList.isNotEmpty() && preparedImageUris.isEmpty()) {
+                    viewModelStateFlow.update { it.copy(isLoading = false) }
+                    withPlatformRequest { showToast("画像を読み込めませんでした") }
+                    return@launch
+                }
                 appNavigator.navigate(
                     Navigator.Chat(
                         openContext = Navigator.Chat.ChatOpenContext.NewMessage(
                             initialMessage = text,
-                            uriList = viewModelStateFlow.value.uriList.mapNotNull map@{
-                                withPlatformRequest {
-                                    prepareImage(
-                                        uri = it.imageUri,
-                                        cropRect = it.rect?.let { rect ->
-                                            PlatformRequest.CropRect(
-                                                left = rect.left,
-                                                top = rect.top,
-                                                right = rect.right,
-                                                bottom = rect.bottom,
-                                            )
-                                        },
-                                        imageFormat = imageFormat,
-                                    )
-                                }
-                            },
+                            uriList = preparedImageUris,
                             chatType = chatType,
                             model = selectedModel,
                         ),
@@ -251,6 +262,7 @@ class ProjectViewModel(
             chatRoomsState = ProjectUiState.ChatRoomsState.Loading,
             visibleMediaLoading = false,
             selectedMedia = listOf(),
+            pendingInputText = null,
             systemMessage = ProjectUiState.SystemMessage(
                 text = "",
                 editable = false,
@@ -270,6 +282,22 @@ class ProjectViewModel(
                 key = usageKey,
                 usedAt = System.currentTimeMillis(),
             )
+        }
+        viewModelScope.launch {
+            sharedDraftStore.collect(destinationKey = usageKey) { draft ->
+                viewModelStateFlow.update { state ->
+                    state.copy(
+                        pendingInputText = draft.text,
+                        uriList = draft.imageUris.map { imageUri ->
+                            ChatFooterImage(
+                                imageUri = imageUri,
+                                rect = null,
+                                listener = ChatFooterImageListener(imageUri),
+                            )
+                        }.ifEmpty { state.uriList },
+                    )
+                }
+            }
         }
         viewModelScope.launch {
             val preference = settingDataStore.getProjectModelPreference(usageKey) ?: return@launch
@@ -359,8 +387,10 @@ class ProjectViewModel(
                             listener = systemMessageListener,
                         ),
                         selectedMedia = viewModelState.uriList,
+                        pendingInputText = viewModelState.pendingInputText,
                         visibleMediaLoading = viewModelState.mediaLoading,
                         enableSend = !viewModelState.mediaLoading &&
+                            !viewModelState.isLoading &&
                             selectedModel != null,
                         imageAttachmentBlocked = !isImageAttachmentAllowed(
                             model = selectedModel,
@@ -611,6 +641,7 @@ class ProjectViewModel(
     private data class ViewModelState(
         val uriList: List<ChatFooterImage> = listOf(),
         val mediaLoading: Boolean = false,
+        val pendingInputText: String? = null,
         val chatRooms: List<ChatRoomWithSummary>? = null,
         val systemInfo: SystemInfoType? = null,
         val overwriteModel: ChatGptModel? = null,

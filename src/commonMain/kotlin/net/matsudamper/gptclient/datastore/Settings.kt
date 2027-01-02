@@ -16,6 +16,7 @@ data class Settings(
     @ProtoNumber(7) val projectModelPreferences: Map<String, ProjectModelPreference> = emptyMap(),
     @ProtoNumber(8) val voiceRecognitionMethod: VoiceRecognitionMethod = VoiceRecognitionMethod.REALTIME,
     @ProtoNumber(10) val voiceAudioCompression: VoiceAudioCompression = VoiceAudioCompression.OPUS,
+    @ProtoNumber(11) val shareSelections: Map<String, ShareSelection> = emptyMap(),
 )
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -23,6 +24,13 @@ data class Settings(
 data class ProjectModelPreference(
     @ProtoNumber(1) val modelKey: String = "",
     @ProtoNumber(2) val geminiBillingKeyEnabled: Boolean = false,
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class ShareSelection(
+    @ProtoNumber(1) val textSelected: Boolean = false,
+    @ProtoNumber(2) val imageSelected: Boolean = false,
 )
 
 @Serializable

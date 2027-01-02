@@ -55,6 +55,16 @@ sealed interface Navigator {
     }
 
     @Serializable
+    data class Share(
+        /** 同じ内容を続けて共有されても、別の画面として開くための識別子 */
+        val requestId: Long,
+        val text: String?,
+        val imageUris: List<String>,
+        /** 共有先のショートカットから開いたときに、最初に選ぶ入力先。null の場合は通常のチャット */
+        val destinationKey: String?,
+    ) : Navigator
+
+    @Serializable
     data object Settings : Navigator
 
     @Serializable

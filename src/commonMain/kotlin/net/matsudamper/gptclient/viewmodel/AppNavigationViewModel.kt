@@ -9,4 +9,6 @@ class AppNavigationViewModel : ViewModel() {
     val backStack = mutableStateListOf<Navigator>(Navigator.StartChat)
 
     val appNavigator = AppNavigator(backStack)
+
+    val sharedDraftStore = SharedDraftStore()
 }

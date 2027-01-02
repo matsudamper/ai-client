@@ -2,9 +2,11 @@ package net.matsudamper.gptclient
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.widget.Toast
@@ -13,6 +15,7 @@ import androidx.core.net.toUri
 import java.io.File
 import java.io.FileNotFoundException
 import java.security.MessageDigest
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -86,6 +89,33 @@ class AndroidPlatformRequest(private val context: Context) : PlatformRequest {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             },
         )
+    }
+
+    override suspend fun importSharedImage(uri: String): String? {
+        return withContext(Dispatchers.IO) {
+            val parsedUri = uri.toUri()
+            // file スキームなどを許可すると、他のアプリがこのアプリの内部ファイルを読み込ませることができる
+            if (parsedUri.scheme != ContentResolver.SCHEME_CONTENT) return@withContext null
+
+            val directory = File(context.cacheDir, SHARED_IMAGE_DIRECTORY)
+            val file = File(directory, UUID.randomUUID().toString())
+            try {
+                if (context.contentResolver.getType(parsedUri)?.startsWith("image/") != true) return@withContext null
+                directory.mkdirs()
+                val input = context.contentResolver.openInputStream(parsedUri) ?: return@withContext null
+                input.use { file.outputStream().use { output -> input.copyTo(output) } }
+                if (file.isDecodableImage()) {
+                    file.toURI().toString()
+                } else {
+                    file.delete()
+                    null
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                file.delete()
+                null
+            }
+        }
     }
 
     override suspend fun prepareImage(
@@ -177,6 +207,12 @@ class AndroidPlatformRequest(private val context: Context) : PlatformRequest {
         )
     }
 
+    private fun File.isDecodableImage(): Boolean {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, options)
+        return options.outWidth > 0 && options.outHeight > 0
+    }
+
     private fun File.writeBitmap(
         bitmap: Bitmap,
         imageFormat: ImageFormat,
@@ -221,6 +257,7 @@ class AndroidPlatformRequest(private val context: Context) : PlatformRequest {
 
     private companion object {
         private const val MAX_IMAGE_DIMENSION = 1920
+        private const val SHARED_IMAGE_DIRECTORY = "shared_image"
         private const val LOSSY_IMAGE_QUALITY = 75
     }
 }

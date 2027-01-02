@@ -20,6 +20,7 @@ import net.matsudamper.gptclient.ui.ChatListUiState
 import net.matsudamper.gptclient.ui.NewChatUiState
 import net.matsudamper.gptclient.ui.ProjectUiState
 import net.matsudamper.gptclient.ui.SettingsScreenUiState
+import net.matsudamper.gptclient.ui.ShareUiState
 import net.matsudamper.gptclient.ui.VoiceInputUiState
 import net.matsudamper.gptclient.ui.theme.AppTheme
 import net.matsudamper.gptclient.usecase.DeleteChatRoomUseCase
@@ -31,6 +32,7 @@ import net.matsudamper.gptclient.viewmodel.MainScreenViewModel
 import net.matsudamper.gptclient.viewmodel.NewChatViewModel
 import net.matsudamper.gptclient.viewmodel.ProjectViewModel
 import net.matsudamper.gptclient.viewmodel.SettingViewModel
+import net.matsudamper.gptclient.viewmodel.ShareViewModel
 import net.matsudamper.gptclient.viewmodel.VoiceInputViewModel
 import org.koin.java.KoinJavaComponent.getKoin
 
@@ -60,6 +62,7 @@ fun App(
         }
         val backStack = appNavigationViewModel.backStack
         val appNavigator = appNavigationViewModel.appNavigator
+        val sharedDraftStore = appNavigationViewModel.sharedDraftStore
 
         LaunchedEffect(launchNavigationRequest.id) {
             launchNavigationRequest.navigator?.let { navigator ->
@@ -81,6 +84,7 @@ fun App(
                                 appDatabase = koin.get(),
                                 settingDataStore = koin.get(),
                                 localModelRepository = koin.get(),
+                                sharedDraftStore = sharedDraftStore,
                             )
                         }
                         LaunchedEffect(viewModel, providePlatformRequest) {
@@ -182,6 +186,7 @@ fun App(
                                 appDatabase = koin.get(),
                                 settingDataStore = koin.get(),
                                 localModelRepository = koin.get(),
+                                sharedDraftStore = sharedDraftStore,
                             )
                         }
                         LaunchedEffect(viewModel, providePlatformRequest) {
@@ -193,6 +198,24 @@ fun App(
                             )
                         }
 
+                        return viewModel.uiStateFlow.collectAsState().value
+                    }
+
+                    @Composable
+                    override fun provideShareUiState(
+                        navigator: Navigator.Share,
+                    ): ShareUiState {
+                        val viewModel = viewModel {
+                            val koin = getKoin()
+                            ShareViewModel(
+                                navigator = navigator,
+                                appNavigator = appNavigator,
+                                sharedDraftStore = sharedDraftStore,
+                                projectDao = koin.get<AppDatabase>().projectDao(),
+                                settingDataStore = koin.get(),
+                                platformRequest = koin.get(),
+                            )
+                        }
                         return viewModel.uiStateFlow.collectAsState().value
                     }
 
