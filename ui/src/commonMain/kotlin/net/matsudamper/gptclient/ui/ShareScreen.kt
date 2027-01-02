@@ -118,7 +118,7 @@ fun ShareScreen(
                         Icon(imageVector = Icons.Default.Close, contentDescription = "閉じる")
                     }
                 },
-                title = { Text("送る内容を選択") },
+                title = { Text("入力する内容を選択") },
             )
         },
         bottomBar = {
@@ -179,7 +179,7 @@ private fun LoadedContent(
                 item {
                     Text(
                         modifier = Modifier.padding(16.dp),
-                        text = "送れる内容がありません",
+                        text = "入力できる内容がありません",
                     )
                 }
             }
@@ -277,7 +277,7 @@ private fun DestinationSelector(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "送信先",
+                    text = "入力先",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -298,7 +298,7 @@ private fun DestinationDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("送信先") },
+        title = { Text("入力先") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),

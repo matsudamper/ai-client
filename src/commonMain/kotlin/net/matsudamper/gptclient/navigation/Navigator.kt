@@ -60,7 +60,7 @@ sealed interface Navigator {
         val requestId: Long,
         val text: String?,
         val imageUris: List<String>,
-        /** 共有先のショートカットから開いたときに、最初に選ぶ送信先。null の場合は通常のチャット */
+        /** 共有先のショートカットから開いたときに、最初に選ぶ入力先。null の場合は通常のチャット */
         val destinationKey: String?,
     ) : Navigator
 
