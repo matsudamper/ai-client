@@ -105,6 +105,7 @@ class NewChatViewModel(
             isLoading = false, enableSend = false, imageAttachmentBlocked = false,
             listener = object : NewChatUiState.Listener {
                 override fun send(text: String): Boolean {
+                    if (viewModelStateFlow.value.isLoading) return false
                     val selectedModel = viewModelStateFlow.value.selectedModel
                     val mediaList = viewModelStateFlow.value.mediaList
                     val validation = selectedModel.validateImageAttachment(mediaList.size)
@@ -112,24 +113,30 @@ class NewChatViewModel(
                         viewModelScope.launch { eventSender.send { it.providePlatformRequest().showToast(validation.errorMessage().orEmpty()) } }
                         return false
                     }
+                    viewModelStateFlow.update { it.copy(isLoading = true) }
                     viewModelScope.launch {
                         val imageFormat = selectedModel.preferredImageFormat ?: ImageFormat.Jpeg
-                        viewModelStateFlow.update { it.copy(isLoading = true) }
+                        val preparedImageUris = mediaList.mapNotNull { image ->
+                            eventSender.send { event ->
+                                event.providePlatformRequest().prepareImage(
+                                    uri = image.imageUri,
+                                    cropRect = image.rect?.let { rect ->
+                                        PlatformRequest.CropRect(left = rect.left, top = rect.top, right = rect.right, bottom = rect.bottom)
+                                    },
+                                    imageFormat = imageFormat,
+                                )
+                            }
+                        }
+                        if (text.isBlank() && preparedImageUris.isEmpty()) {
+                            viewModelStateFlow.update { it.copy(isLoading = false) }
+                            eventSender.send { it.providePlatformRequest().showToast("画像を読み込めませんでした") }
+                            return@launch
+                        }
                         appNavigator.navigate(
                             Navigator.Chat(
                                 Navigator.Chat.ChatOpenContext.NewMessage(
                                     initialMessage = text,
-                                    uriList = mediaList.mapNotNull map@{
-                                        eventSender.send { event ->
-                                            event.providePlatformRequest().prepareImage(
-                                                uri = it.imageUri,
-                                                cropRect = it.rect?.let { rect ->
-                                                    PlatformRequest.CropRect(left = rect.left, top = rect.top, right = rect.right, bottom = rect.bottom)
-                                                },
-                                                imageFormat = imageFormat,
-                                            )
-                                        }
-                                    },
+                                    uriList = preparedImageUris,
                                     chatType = Navigator.Chat.ChatType.Normal,
                                     model = selectedModel,
                                 ),
@@ -192,7 +199,7 @@ class NewChatViewModel(
                                 rect = null,
                                 listener = ChatFooterImageListener(imageUri),
                             )
-                        },
+                        }.ifEmpty { state.mediaList },
                     )
                 }
             }
@@ -225,7 +232,7 @@ class NewChatViewModel(
                         modelState = createModelState(viewModelState.selectedModel),
                         projectNameDialog = viewModelState.projectNameDialog,
                         isLoading = viewModelState.isLoading,
-                        enableSend = !viewModelState.mediaLoading,
+                        enableSend = !viewModelState.mediaLoading && !viewModelState.isLoading,
                         imageAttachmentBlocked = !isImageAttachmentAllowed(viewModelState.selectedModel, viewModelState.mediaList.size),
                         projects = builtinProjects.plus(
                             viewModelState.projects.orEmpty().map { project ->

@@ -6,6 +6,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.widget.Toast
@@ -103,7 +104,12 @@ class AndroidPlatformRequest(private val context: Context) : PlatformRequest {
                 directory.mkdirs()
                 val input = context.contentResolver.openInputStream(parsedUri) ?: return@withContext null
                 input.use { file.outputStream().use { output -> input.copyTo(output) } }
-                file.toURI().toString()
+                if (file.isDecodableImage()) {
+                    file.toURI().toString()
+                } else {
+                    file.delete()
+                    null
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
                 file.delete()
@@ -199,6 +205,12 @@ class AndroidPlatformRequest(private val context: Context) : PlatformRequest {
             cropWidth,
             cropHeight,
         )
+    }
+
+    private fun File.isDecodableImage(): Boolean {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, options)
+        return options.outWidth > 0 && options.outHeight > 0
     }
 
     private fun File.writeBitmap(

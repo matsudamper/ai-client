@@ -288,7 +288,7 @@ class ProjectViewModel(
                                 rect = null,
                                 listener = ChatFooterImageListener(imageUri),
                             )
-                        },
+                        }.ifEmpty { state.uriList },
                     )
                 }
             }
