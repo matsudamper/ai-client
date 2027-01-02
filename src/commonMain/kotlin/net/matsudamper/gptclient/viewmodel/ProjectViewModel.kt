@@ -173,7 +173,7 @@ class ProjectViewModel(
 
         override fun send(text: String): Boolean {
             val currentState = viewModelStateFlow.value
-            if (currentState.systemInfo == null) {
+            if (currentState.systemInfo == null || currentState.isLoading) {
                 return false
             }
             val selectedModel = resolveSelectedModel(currentState) ?: return false
@@ -210,26 +210,32 @@ class ProjectViewModel(
             )
             viewModelScope.launch {
                 val imageFormat = selectedModel.preferredImageFormat ?: ImageFormat.Jpeg
+                val preparedImageUris = currentState.uriList.mapNotNull { image ->
+                    withPlatformRequest {
+                        prepareImage(
+                            uri = image.imageUri,
+                            cropRect = image.rect?.let { rect ->
+                                PlatformRequest.CropRect(
+                                    left = rect.left,
+                                    top = rect.top,
+                                    right = rect.right,
+                                    bottom = rect.bottom,
+                                )
+                            },
+                            imageFormat = imageFormat,
+                        )
+                    }
+                }
+                if (text.isBlank() && currentState.uriList.isNotEmpty() && preparedImageUris.isEmpty()) {
+                    viewModelStateFlow.update { it.copy(isLoading = false) }
+                    withPlatformRequest { showToast("画像を読み込めませんでした") }
+                    return@launch
+                }
                 appNavigator.navigate(
                     Navigator.Chat(
                         openContext = Navigator.Chat.ChatOpenContext.NewMessage(
                             initialMessage = text,
-                            uriList = viewModelStateFlow.value.uriList.mapNotNull map@{
-                                withPlatformRequest {
-                                    prepareImage(
-                                        uri = it.imageUri,
-                                        cropRect = it.rect?.let { rect ->
-                                            PlatformRequest.CropRect(
-                                                left = rect.left,
-                                                top = rect.top,
-                                                right = rect.right,
-                                                bottom = rect.bottom,
-                                            )
-                                        },
-                                        imageFormat = imageFormat,
-                                    )
-                                }
-                            },
+                            uriList = preparedImageUris,
                             chatType = chatType,
                             model = selectedModel,
                         ),
@@ -384,6 +390,7 @@ class ProjectViewModel(
                         pendingInputText = viewModelState.pendingInputText,
                         visibleMediaLoading = viewModelState.mediaLoading,
                         enableSend = !viewModelState.mediaLoading &&
+                            !viewModelState.isLoading &&
                             selectedModel != null,
                         imageAttachmentBlocked = !isImageAttachmentAllowed(
                             model = selectedModel,
