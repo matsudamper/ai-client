@@ -210,21 +210,21 @@ class ProjectViewModel(
             )
             viewModelScope.launch {
                 val imageFormat = selectedModel.preferredImageFormat ?: ImageFormat.Jpeg
+                // 変換を画面側で実行すると、画面の再生成で中断されたまま戻らず、送信できない状態が続く
+                val platformRequest = withPlatformRequest { this }
                 val preparedImageUris = currentState.uriList.mapNotNull { image ->
-                    withPlatformRequest {
-                        prepareImage(
-                            uri = image.imageUri,
-                            cropRect = image.rect?.let { rect ->
-                                PlatformRequest.CropRect(
-                                    left = rect.left,
-                                    top = rect.top,
-                                    right = rect.right,
-                                    bottom = rect.bottom,
-                                )
-                            },
-                            imageFormat = imageFormat,
-                        )
-                    }
+                    platformRequest.prepareImage(
+                        uri = image.imageUri,
+                        cropRect = image.rect?.let { rect ->
+                            PlatformRequest.CropRect(
+                                left = rect.left,
+                                top = rect.top,
+                                right = rect.right,
+                                bottom = rect.bottom,
+                            )
+                        },
+                        imageFormat = imageFormat,
+                    )
                 }
                 if (text.isBlank() && currentState.uriList.isNotEmpty() && preparedImageUris.isEmpty()) {
                     viewModelStateFlow.update { it.copy(isLoading = false) }
