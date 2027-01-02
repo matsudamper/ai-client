@@ -135,7 +135,7 @@ class NewChatViewModel(
                                 ),
                             ),
                         )
-                        viewModelStateFlow.update { it.copy(isLoading = false) }
+                        viewModelStateFlow.update { it.copy(mediaList = listOf(), isLoading = false) }
                     }
                     return true
                 }

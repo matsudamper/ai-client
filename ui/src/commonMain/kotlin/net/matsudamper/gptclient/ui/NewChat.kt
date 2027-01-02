@@ -337,7 +337,8 @@ public fun NewChat(
                         },
                         selectedMedia = uiState.selectedMedia,
                         visibleMediaLoading = uiState.visibleMediaLoading,
-                        enableSend = uiState.enableSend && state.text.isNotBlank(),
+                        enableSend = uiState.enableSend &&
+                            (state.text.isNotBlank() || uiState.selectedMedia.isNotEmpty()),
                         imageAttachmentBlocked = uiState.imageAttachmentBlocked,
                         addImageButtonEnabled = true,
                         modifier = Modifier.fillMaxWidth(),
